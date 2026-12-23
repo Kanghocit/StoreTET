@@ -15,7 +15,16 @@ export default async function AdminPage() {
     prisma.unit.findMany({ orderBy: { name: "asc" } }),
     prisma.product.findMany({
       orderBy: { name: "asc" },
-      include: { category: true, unit: true },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        imageUrl: true,
+        categoryId: true,
+        unitId: true,
+        category: { select: { name: true } },
+        unit: { select: { name: true } },
+      },
     }),
   ]);
 

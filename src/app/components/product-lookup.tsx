@@ -1,8 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Minus, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
-import { lookupProductAction } from "@/app/actions/products";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -73,54 +72,68 @@ function QuantityStepper({
 }
 
 export function ProductLookup() {
-  const [state, action, pending] = useActionState(lookupProductAction, null);
   const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<SuggestItem[]>([]);
-  const [loadingSuggest, setLoadingSuggest] = useState(false);
+  const [catalog, setCatalog] = useState<SuggestItem[]>([]);
+  const [catalogReady, setCatalogReady] = useState(false);
+  const [selected, setSelected] = useState<SuggestItem | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const abortRef = useRef<AbortController | null>(null);
-  const [, startTransition] = useTransition();
 
   useEffect(() => {
-    if (!query.trim()) {
-      setSuggestions([]);
-      abortRef.current?.abort();
-      return;
-    }
-
     const controller = new AbortController();
-    abortRef.current = controller;
-    const timer = setTimeout(async () => {
-      try {
-        setLoadingSuggest(true);
-        const res = await fetch(
-          `/api/products/suggest?q=${encodeURIComponent(query)}`,
-          { signal: controller.signal },
-        );
+    fetch("/api/products/suggest", { signal: controller.signal })
+      .then(async (res) => {
         if (!res.ok) return;
         const data = (await res.json()) as { items: SuggestItem[] };
-        setSuggestions(data.items ?? []);
-      } catch {
+        setCatalog(data.items ?? []);
+        setCatalogReady(true);
+      })
+      .catch(() => {
         // ignore abort / network errors
-      } finally {
-        setLoadingSuggest(false);
-      }
-    }, 200);
+      });
+    return () => controller.abort();
+  }, []);
 
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [query]);
+  const suggestions = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle || (selected && selected.name === query)) return [];
+    return catalog
+      .filter(
+        (item) =>
+          item.name.toLowerCase().includes(needle) ||
+          (item.categoryName?.toLowerCase().includes(needle) ?? false),
+      )
+      .slice(0, 15);
+  }, [catalog, query, selected]);
 
   const handleSelect = (item: SuggestItem) => {
     setQuery(item.name);
-    setSuggestions([]);
-    const fd = new FormData();
-    fd.set("id", item.id);
-    startTransition(() => {
-      action(fd);
-    });
+    setSelected(item);
+    setLookupError(null);
+  };
+
+  const handleLookup = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const needle = query.trim().toLowerCase();
+    if (!needle) {
+      setLookupError("Vui lòng nhập tên sản phẩm.");
+      setSelected(null);
+      return;
+    }
+    if (!catalogReady) {
+      setLookupError("Đang tải danh sách sản phẩm...");
+      return;
+    }
+    const match =
+      catalog.find((item) => item.name.toLowerCase() === needle) ??
+      suggestions[0] ??
+      catalog.find((item) => item.name.toLowerCase().includes(needle));
+    if (!match) {
+      setSelected(null);
+      setLookupError("Không tìm thấy sản phẩm.");
+      return;
+    }
+    handleSelect(match);
   };
 
   const addToCart = (item: SuggestItem, qty: number) => {
@@ -137,18 +150,8 @@ export function ProductLookup() {
   };
 
   const handleAddToCartFromState = () => {
-    if (!state?.ok) return;
-    addToCart(
-      {
-        id: state.id,
-        name: state.name,
-        price: state.price,
-        unit: state.unit,
-        categoryName: state.categoryName,
-        imageUrl: state.imageUrl,
-      },
-      1,
-    );
+    if (!selected) return;
+    addToCart(selected, 1);
   };
 
   const handleQtyChange = (id: string, qty: number) => {
@@ -176,18 +179,24 @@ export function ProductLookup() {
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form action={action} className="flex flex-col gap-2 sm:flex-row">
+          <form onSubmit={handleLookup} className="flex flex-col gap-2 sm:flex-row">
             <Input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setLookupError(null);
+                if (selected && e.target.value !== selected.name) {
+                  setSelected(null);
+                }
+              }}
               name="name"
               placeholder="Nhập tên sản phẩm"
               className="flex-1"
               autoComplete="off"
             />
-            <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+            <Button type="submit" disabled={!catalogReady} className="w-full sm:w-auto">
               <Search aria-hidden />
-              {pending ? "Đang tra cứu..." : "Tra cứu"}
+              {catalogReady ? "Tra cứu" : "Đang tải..."}
             </Button>
           </form>
 
@@ -215,32 +224,27 @@ export function ProductLookup() {
                   </span>
                 </button>
               ))}
-              {loadingSuggest && (
-                <div className="border-t border-border px-3 py-1 text-xs text-muted-foreground">
-                  Đang tải gợi ý...
-                </div>
-              )}
             </div>
           )}
 
-          {state?.ok ? (
+          {selected ? (
             <div className="rounded-lg border border-border bg-muted/60 px-3 py-2.5">
               <div className="flex items-start gap-3">
-                <ProductImage src={state.imageUrl} alt={state.name} size={48} />
+                <ProductImage src={selected.imageUrl} alt={selected.name} size={48} />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">
-                    {state.name}
-                    {state.categoryName ? (
+                    {selected.name}
+                    {selected.categoryName ? (
                       <span className="ml-1.5 font-normal text-muted-foreground">
-                        ({state.categoryName})
+                        ({selected.categoryName})
                       </span>
                     ) : null}
                   </div>
                   <div className="mt-0.5 text-sm">
                     Đơn giá:{" "}
                     <span className="font-semibold text-primary">
-                      {formatVnd(state.price)}
-                      {state.unit ? ` / ${state.unit}` : ""}
+                      {formatVnd(selected.price)}
+                      {selected.unit ? ` / ${selected.unit}` : ""}
                     </span>
                   </div>
                   <div className="mt-2 flex justify-end">
@@ -257,10 +261,12 @@ export function ProductLookup() {
                 </div>
               </div>
             </div>
-          ) : state && !state.ok ? (
+          ) : lookupError ? (
             <div className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-              {state.error}
+              {lookupError}
             </div>
+          ) : !catalogReady && query.trim() ? (
+            <p className="text-xs text-muted-foreground">Đang tải gợi ý...</p>
           ) : (
             <p className="text-xs text-muted-foreground">
               Gõ tên sản phẩm để xem đơn giá và hình ảnh.

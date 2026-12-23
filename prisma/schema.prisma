@@ -54,6 +54,8 @@ model Product {
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
   orderItems OrderItem[]
+
+  @@index([name])
 }
 
 model Order {
