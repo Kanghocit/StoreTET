@@ -23,6 +23,7 @@ export default async function AdminPage() {
     id: p.id,
     name: p.name,
     price: p.price,
+    imageUrl: p.imageUrl,
     categoryId: p.categoryId ?? undefined,
     categoryName: p.category?.name ?? null,
     unitId: p.unitId ?? undefined,
@@ -32,9 +33,9 @@ export default async function AdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Quản trị</h1>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Quản trị mặt hàng</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Tab Loại sản phẩm, Đơn vị, Sản phẩm. Dropdown Loại/Đơn vị có ô tìm kiếm. Sửa/xóa không load lại trang.
+          Nhập tên, đơn giá và hình ảnh. Loại và đơn vị giữ ở các tab còn lại.
         </p>
       </div>
 

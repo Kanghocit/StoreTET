@@ -15,6 +15,12 @@ enum Role {
   ADMIN
 }
 
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(auto()) @map("_id") @db.ObjectId
   email        String   @unique
@@ -37,13 +43,43 @@ model Unit {
 }
 
 model Product {
-  id         String    @id @default(auto()) @map("_id") @db.ObjectId
-  categoryId String?   @db.ObjectId
-  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  unitId     String?   @db.ObjectId
-  unit       Unit?     @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  id         String      @id @default(auto()) @map("_id") @db.ObjectId
+  categoryId String?     @db.ObjectId
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  unitId     String?     @db.ObjectId
+  unit       Unit?       @relation(fields: [unitId], references: [id], onDelete: SetNull)
   name       String
   price      Int
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  imageUrl   String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  orderItems OrderItem[]
+}
+
+model Order {
+  id                 String      @id @default(auto()) @map("_id") @db.ObjectId
+  code               String      @unique
+  status             OrderStatus @default(PENDING)
+  customerName       String
+  customerPhone      String
+  note               String?
+  total              Int
+  createdAt          DateTime    @default(now())
+  confirmedAt        DateTime?
+  confirmedByUserId  String?     @db.ObjectId
+  items              OrderItem[]
+}
+
+model OrderItem {
+  id          String  @id @default(auto()) @map("_id") @db.ObjectId
+  orderId     String  @db.ObjectId
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String  @db.ObjectId
+  product     Product @relation(fields: [productId], references: [id])
+  productName String
+  imageUrl    String?
+  unitName    String?
+  unitPrice   Int
+  qty         Int
+  lineTotal   Int
 }

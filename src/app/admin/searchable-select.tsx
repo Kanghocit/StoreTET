@@ -61,12 +61,12 @@ export function SearchableSelect({
         type="button"
         variant="outline"
         onClick={() => setIsOpen((v) => !v)}
-        className={cn("min-w-32 justify-between font-normal", className)}
+        className={cn("min-w-0 w-full justify-between font-normal md:min-w-32 md:w-auto", className)}
       >
         {selectedOption ? selectedOption.name : placeholder}
       </Button>
       {isOpen && (
-        <div className="border-border bg-popover text-popover-foreground absolute left-0 top-full z-20 mt-1 min-w-48 rounded-md border shadow-md">
+        <div className="border-border bg-popover text-popover-foreground absolute left-0 top-full z-20 mt-1 w-full min-w-48 rounded-md border shadow-md">
           <Input
             type="text"
             value={search}

@@ -20,6 +20,7 @@ export async function GET(req: Request) {
       id: true,
       name: true,
       price: true,
+      imageUrl: true,
       unit: { select: { name: true } },
       category: { select: { name: true } },
     },
@@ -32,9 +33,9 @@ export async function GET(req: Request) {
       id: p.id,
       name: p.name,
       price: p.price,
+      imageUrl: p.imageUrl,
       unit: p.unit?.name ?? "",
       categoryName: p.category?.name ?? undefined,
     })),
   });
 }
-

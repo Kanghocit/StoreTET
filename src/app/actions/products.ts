@@ -4,9 +4,18 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { getImageFile, saveProductImage } from "@/lib/upload";
 
 export type LookupState =
-  | { ok: true; id: string; name: string; price: number; unit: string; categoryName?: string }
+  | {
+      ok: true;
+      id: string;
+      name: string;
+      price: number;
+      unit: string;
+      categoryName?: string;
+      imageUrl?: string | null;
+    }
   | { ok: false; error: string };
 
 const lookupByNameSchema = z.object({
@@ -16,6 +25,25 @@ const lookupByNameSchema = z.object({
 const lookupByIdSchema = z.object({
   id: z.string().trim().min(1, "Thiếu mã sản phẩm."),
 });
+
+function toLookupResult(product: {
+  id: string;
+  name: string;
+  price: number;
+  imageUrl: string | null;
+  unit: { name: string } | null;
+  category: { name: string } | null;
+}): LookupState {
+  return {
+    ok: true,
+    id: product.id,
+    name: product.name,
+    price: product.price,
+    unit: product.unit?.name ?? "",
+    categoryName: product.category?.name,
+    imageUrl: product.imageUrl,
+  };
+}
 
 export async function lookupProductAction(
   _prev: LookupState | null,
@@ -29,15 +57,7 @@ export async function lookupProductAction(
         where: { id: parsed.data.id },
         include: { category: true, unit: true },
       });
-      if (product)
-        return {
-          ok: true,
-          id: product.id,
-          name: product.name,
-          price: product.price,
-          unit: product.unit?.name ?? "",
-          categoryName: product.category?.name,
-        };
+      if (product) return toLookupResult(product);
     }
   }
 
@@ -55,14 +75,7 @@ export async function lookupProductAction(
   });
   if (!product) return { ok: false, error: "Không tìm thấy sản phẩm." };
 
-  return {
-    ok: true,
-    id: product.id,
-    name: product.name,
-    price: product.price,
-    unit: product.unit?.name ?? "",
-    categoryName: product.category?.name,
-  };
+  return toLookupResult(product);
 }
 
 const upsertSchema = z.object({
@@ -164,15 +177,24 @@ export async function createProductAction(formData: FormData) {
   if (!parsed.success)
     throw new Error(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.");
 
+  const imageUrl = await saveProductImage(getImageFile(formData));
   const { name, price } = parsed.data;
-  const data: { name: string; price: number; categoryId?: string; unitId?: string } = {
+  const data: {
+    name: string;
+    price: number;
+    imageUrl?: string;
+    categoryId?: string;
+    unitId?: string;
+  } = {
     name,
     price: price * 1000,
   };
+  if (imageUrl) data.imageUrl = imageUrl;
   if (categoryId && typeof categoryId === "string") data.categoryId = categoryId;
   if (unitId && typeof unitId === "string") data.unitId = unitId;
   await prisma.product.create({ data });
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 const updateSchema = upsertSchema.extend({
@@ -192,12 +214,15 @@ export async function updateProductAction(formData: FormData) {
   const { id, name, price } = parsed.data;
   const categoryId = formData.get("categoryId");
   const unitId = formData.get("unitId");
+  const imageUrl = await saveProductImage(getImageFile(formData));
   const updateData: {
     name: string;
     price: number;
+    imageUrl?: string;
     categoryId?: string | null;
     unitId?: string | null;
   } = { name, price: price * 1000 };
+  if (imageUrl) updateData.imageUrl = imageUrl;
   if (categoryId !== undefined) updateData.categoryId = categoryId ? String(categoryId) : null;
   if (unitId !== undefined) updateData.unitId = unitId ? String(unitId) : null;
   await prisma.product.update({
@@ -205,6 +230,7 @@ export async function updateProductAction(formData: FormData) {
     data: updateData,
   });
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 export async function deleteProductAction(formData: FormData) {
@@ -212,8 +238,14 @@ export async function deleteProductAction(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (!id) throw new Error("Thiếu mã sản phẩm.");
 
+  const used = await prisma.orderItem.findFirst({ where: { productId: id } });
+  if (used) {
+    throw new Error("Không xóa được sản phẩm đã nằm trong đơn hàng.");
+  }
+
   await prisma.product.delete({ where: { id } });
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 export async function importProductsAction(formData: FormData) {
@@ -275,4 +307,3 @@ export async function importProductsAction(formData: FormData) {
 
   revalidatePath("/admin");
 }
-

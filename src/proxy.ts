@@ -19,7 +19,8 @@ export async function proxy(req: NextRequest) {
 
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    if (payload.role !== "ADMIN") {
+    const isAdminRoute = req.nextUrl.pathname.startsWith("/admin");
+    if (isAdminRoute && payload.role !== "ADMIN") {
       const url = req.nextUrl.clone();
       url.pathname = "/";
       url.search = "";
@@ -35,6 +36,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/orders/:path*"],
 };
-

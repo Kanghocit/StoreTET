@@ -12,6 +12,7 @@ type ProductRow = {
   id: string;
   name: string;
   price: number;
+  imageUrl?: string | null;
   categoryId?: string;
   categoryName?: string | null;
   unitId?: string;
@@ -34,18 +35,19 @@ export function AdminTabs({
   deleteProductAction: (formData: FormData) => void | Promise<void>;
 }) {
   return (
-    <Tabs defaultValue="categories" className="w-full space-y-6">
-      <TabsList className="grid w-full max-w-md grid-cols-3">
-        <TabsTrigger value="categories">Loại sản phẩm</TabsTrigger>
-        <TabsTrigger value="units">Đơn vị</TabsTrigger>
-        <TabsTrigger value="products">Sản phẩm</TabsTrigger>
+    <Tabs defaultValue="products" className="w-full space-y-4 sm:space-y-6">
+      <TabsList className="grid h-11 w-full grid-cols-3 sm:h-9 sm:max-w-lg">
+        <TabsTrigger value="products" className="px-1 text-xs sm:px-2 sm:text-sm">
+          Sản phẩm
+        </TabsTrigger>
+        <TabsTrigger value="categories" className="px-1 text-xs sm:px-2 sm:text-sm">
+          <span className="sm:hidden">Loại</span>
+          <span className="hidden sm:inline">Loại sản phẩm</span>
+        </TabsTrigger>
+        <TabsTrigger value="units" className="px-1 text-xs sm:px-2 sm:text-sm">
+          Đơn vị
+        </TabsTrigger>
       </TabsList>
-      <TabsContent value="categories">
-        <CategoriesTable categories={categories} />
-      </TabsContent>
-      <TabsContent value="units">
-        <UnitsTable units={units} />
-      </TabsContent>
       <TabsContent value="products">
         <ProductsTable
           categories={categories}
@@ -55,6 +57,12 @@ export function AdminTabs({
           updateProductAction={updateProductAction}
           deleteProductAction={deleteProductAction}
         />
+      </TabsContent>
+      <TabsContent value="categories">
+        <CategoriesTable categories={categories} />
+      </TabsContent>
+      <TabsContent value="units">
+        <UnitsTable units={units} />
       </TabsContent>
     </Tabs>
   );

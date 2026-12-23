@@ -8,26 +8,21 @@ export default async function LoginPage({
   const params = await searchParams;
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-3xl border border-zinc-200 bg-white/80 p-5 shadow-sm backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-950/80 sm:p-6">
+    <div className="mx-auto w-full max-w-md rounded-xl border border-border bg-card p-5 sm:p-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Đăng nhập
-        </h1>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400 sm:text-sm">
-          Đăng nhập để quản lý sản phẩm và nhập đơn.
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Đăng nhập</h1>
+        <p className="text-sm text-muted-foreground">
+          Đăng nhập để xác nhận đơn và quản lý sản phẩm.
         </p>
       </div>
 
-      <div className="mt-5 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="mt-5">
         <LoginForm nextUrl={params.next} />
       </div>
 
-      <div className="mt-4 space-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-        <div>
-          <span className="font-medium">Admin</span>: thêm/sửa/xóa sản phẩm ·{" "}
-          <span className="font-medium">User</span>: chỉ tra cứu & tạo bill.
-        </div>
-      </div>
+      <p className="mt-4 text-xs text-muted-foreground">
+        Admin quản lý mặt hàng. Nhân viên xem và xác nhận đơn.
+      </p>
     </div>
   );
 }

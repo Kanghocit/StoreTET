@@ -27,10 +27,43 @@ async function main() {
     create: { email: userEmail, passwordHash: userHash, role: Role.USER },
   });
 
-  // Xóa toàn bộ sản phẩm, loại và đơn vị cũ (giữ lại User)
+  await prisma.orderItem.deleteMany({});
+  await prisma.order.deleteMany({});
   await prisma.product.deleteMany({});
   await prisma.category.deleteMany({});
   await prisma.unit.deleteMany({});
+
+  const [giaDung, tapHoa] = await Promise.all([
+    prisma.category.create({ data: { name: "Gia dụng" } }),
+    prisma.category.create({ data: { name: "Tạp hóa" } }),
+  ]);
+  const [cai, goi] = await Promise.all([
+    prisma.unit.create({ data: { name: "cái" } }),
+    prisma.unit.create({ data: { name: "gói" } }),
+  ]);
+
+  await prisma.product.createMany({
+    data: [
+      {
+        name: "Chổi",
+        price: 35000,
+        categoryId: giaDung.id,
+        unitId: cai.id,
+      },
+      {
+        name: "Bút bi",
+        price: 5000,
+        categoryId: tapHoa.id,
+        unitId: cai.id,
+      },
+      {
+        name: "Mì tôm",
+        price: 5000,
+        categoryId: tapHoa.id,
+        unitId: goi.id,
+      },
+    ],
+  });
 }
 
 main()

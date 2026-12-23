@@ -33,22 +33,22 @@ export function UnitsTable({ units }: { units: Unit[] }) {
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
-        <form action={createUnitAction} className="flex flex-wrap items-center gap-2">
+        <form action={createUnitAction} className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
           <RefreshAfterSubmit />
           <Input
             name="name"
             placeholder="Tên đơn vị (vd: gói, hộp, cái)"
-            className="min-w-48"
+            className="w-full sm:min-w-48"
             required
           />
-          <Button type="submit">Thêm đơn vị</Button>
+          <Button type="submit" className="w-full sm:w-auto">Thêm đơn vị</Button>
         </form>
         <div className="flex w-full gap-2 sm:w-auto">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm theo tên..."
-            className="max-w-56"
+            className="w-full sm:max-w-56"
           />
           {q.trim() ? (
             <Button type="button" variant="outline" onClick={() => setQ("")}>
@@ -84,7 +84,7 @@ export function UnitsTable({ units }: { units: Unit[] }) {
                         <Input
                           name="name"
                           defaultValue={u.name}
-                          className="min-w-48"
+                          className="min-w-0 flex-1"
                           required
                         />
                         <Button type="submit" variant="secondary" size="sm">
