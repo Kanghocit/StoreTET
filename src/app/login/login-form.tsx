@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { loginAction, type LoginState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LogIn } from "lucide-react";
 
 export function LoginForm({ nextUrl }: { nextUrl?: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(
@@ -59,6 +60,7 @@ export function LoginForm({ nextUrl }: { nextUrl?: string }) {
       ) : null}
 
       <Button type="submit" disabled={pending} className="w-full">
+        <LogIn aria-hidden />
         {pending ? "Đang đăng nhập..." : "Đăng nhập"}
       </Button>
     </form>

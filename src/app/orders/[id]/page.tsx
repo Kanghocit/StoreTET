@@ -6,6 +6,7 @@ import { formatVnd } from "@/lib/money";
 import { cancelOrderAction, confirmOrderAction } from "@/app/actions/orders";
 import { ProductImage } from "@/components/product-image";
 import { Button } from "@/components/ui/button";
+import { Check, X } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Table,
@@ -54,6 +55,7 @@ export default async function OrderDetailPage({
             <form action={confirmOrderAction} className="w-full sm:w-auto">
               <input type="hidden" name="id" value={order.id} />
               <Button type="submit" variant="cta" className="w-full sm:w-auto">
+                <Check aria-hidden />
                 Xác nhận đơn
               </Button>
             </form>
@@ -62,6 +64,7 @@ export default async function OrderDetailPage({
             <form action={cancelOrderAction} className="w-full sm:w-auto">
               <input type="hidden" name="id" value={order.id} />
               <Button type="submit" variant="destructive" className="w-full sm:w-auto">
+                <X aria-hidden />
                 Hủy đơn
               </Button>
             </form>

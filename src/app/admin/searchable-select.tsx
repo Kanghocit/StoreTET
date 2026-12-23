@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { ChevronDown } from "lucide-react";
 
 type Option = { id: string; name: string };
 
@@ -55,15 +56,18 @@ export function SearchableSelect({
   }, [options, search]);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative w-full min-w-0">
       <input type="hidden" name={name} value={selectedId} form={form} />
       <Button
         type="button"
         variant="outline"
         onClick={() => setIsOpen((v) => !v)}
-        className={cn("min-w-0 w-full justify-between font-normal md:min-w-32 md:w-auto", className)}
+        className={cn("min-w-0 w-full justify-between font-normal", className)}
       >
-        {selectedOption ? selectedOption.name : placeholder}
+        <span className="truncate">
+          {selectedOption ? selectedOption.name : placeholder}
+        </span>
+        <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden />
       </Button>
       {isOpen && (
         <div className="border-border bg-popover text-popover-foreground absolute left-0 top-full z-20 mt-1 w-full min-w-48 rounded-md border shadow-md">

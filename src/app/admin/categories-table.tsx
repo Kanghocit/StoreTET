@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Plus, Save, Trash2, X } from "lucide-react";
 
 type Category = { id: string; name: string };
 
@@ -41,7 +42,10 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
             className="w-full sm:min-w-48"
             required
           />
-          <Button type="submit" className="w-full sm:w-auto">Thêm loại</Button>
+          <Button type="submit" className="w-full sm:w-auto">
+            <Plus aria-hidden />
+            Thêm loại
+          </Button>
         </form>
         <div className="flex w-full gap-2 sm:w-auto">
           <Input
@@ -52,6 +56,7 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
           />
           {q.trim() ? (
             <Button type="button" variant="outline" onClick={() => setQ("")}>
+              <X aria-hidden />
               Xóa
             </Button>
           ) : null}
@@ -88,6 +93,7 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
                           required
                         />
                         <Button type="submit" variant="secondary" size="sm">
+                          <Save aria-hidden />
                           Lưu
                         </Button>
                       </form>
@@ -97,6 +103,7 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
                         <RefreshAfterSubmit />
                         <input type="hidden" name="id" value={c.id} />
                         <Button type="submit" variant="destructive" size="sm">
+                          <Trash2 aria-hidden />
                           Xóa
                         </Button>
                       </form>

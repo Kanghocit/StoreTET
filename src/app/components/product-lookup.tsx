@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { lookupProductAction } from "@/app/actions/products";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -186,6 +186,7 @@ export function ProductLookup() {
               autoComplete="off"
             />
             <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+              <Search aria-hidden />
               {pending ? "Đang tra cứu..." : "Tra cứu"}
             </Button>
           </form>
@@ -249,6 +250,7 @@ export function ProductLookup() {
                       className="h-8"
                       onClick={handleAddToCartFromState}
                     >
+                      <ShoppingCart aria-hidden />
                       Thêm vào giỏ
                     </Button>
                   </div>
@@ -282,6 +284,7 @@ export function ProductLookup() {
                 className="h-8 px-2 text-xs"
                 onClick={() => setCart([])}
               >
+                <Trash2 aria-hidden />
                 Xóa giỏ
               </Button>
             ) : null}
@@ -321,6 +324,7 @@ export function ProductLookup() {
                           setCart((prev) => prev.filter((i) => i.id !== item.id))
                         }
                       >
+                        <Trash2 aria-hidden />
                         Xóa
                       </Button>
                     </div>

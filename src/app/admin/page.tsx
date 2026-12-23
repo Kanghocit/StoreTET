@@ -35,7 +35,7 @@ export default async function AdminPage() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Quản trị mặt hàng</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Nhập tên, đơn giá và hình ảnh. Loại và đơn vị giữ ở các tab còn lại.
+          Xem danh sách sản phẩm. Bấm biểu tượng mắt để xem chi tiết và sửa. Loại và đơn vị giữ ở các tab còn lại.
         </p>
       </div>
 

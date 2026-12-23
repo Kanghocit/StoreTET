@@ -1,8 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RefreshAfterSubmit } from "./refresh-after-submit";
 import { SearchableSelect } from "./searchable-select";
+import { ImageField } from "./image-field";
+import { ProductViewButton } from "./product-view-button";
+import {
+  ProductDetailDialog,
+  type ProductRow,
+} from "./product-detail-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -16,53 +22,33 @@ import {
 } from "@/components/ui/table";
 import { ProductImage } from "@/components/product-image";
 import { formatVnd } from "@/lib/money";
+import { Plus, X } from "lucide-react";
+
+const DIALOG_STORAGE_KEY = "khangstore-admin-product-dialog";
+
+function readDialogState(): { id: string | null; saved: boolean } {
+  if (typeof window === "undefined") return { id: null, saved: false };
+  try {
+    const raw = sessionStorage.getItem(DIALOG_STORAGE_KEY);
+    if (!raw) return { id: null, saved: false };
+    const parsed = JSON.parse(raw) as { id?: string; saved?: boolean };
+    return { id: parsed.id ?? null, saved: Boolean(parsed.saved) };
+  } catch {
+    return { id: null, saved: false };
+  }
+}
+
+function writeDialogState(id: string | null, saved = false) {
+  if (typeof window === "undefined") return;
+  if (!id) {
+    sessionStorage.removeItem(DIALOG_STORAGE_KEY);
+    return;
+  }
+  sessionStorage.setItem(DIALOG_STORAGE_KEY, JSON.stringify({ id, saved }));
+}
 
 type Category = { id: string; name: string };
 type Unit = { id: string; name: string };
-
-type ProductRow = {
-  id: string;
-  name: string;
-  price: number;
-  imageUrl?: string | null;
-  categoryId?: string;
-  categoryName?: string | null;
-  unitId?: string;
-  unitName?: string | null;
-};
-
-function ImageField({
-  name = "image",
-  currentUrl,
-  form,
-}: {
-  name?: string;
-  currentUrl?: string | null;
-  form?: string;
-}) {
-  const [preview, setPreview] = useState<string | null>(currentUrl ?? null);
-
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <ProductImage src={preview} alt="Ảnh sản phẩm" size={40} />
-      <Input
-        form={form}
-        name={name}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="min-w-0 cursor-pointer text-xs"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (!file) {
-            setPreview(currentUrl ?? null);
-            return;
-          }
-          setPreview(URL.createObjectURL(file));
-        }}
-      />
-    </div>
-  );
-}
 
 export function ProductsTable({
   categories,
@@ -80,6 +66,15 @@ export function ProductsTable({
   deleteProductAction: (formData: FormData) => void | Promise<void>;
 }) {
   const [q, setQ] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+
+  useEffect(() => {
+    const stored = readDialogState();
+    if (!stored.id) return;
+    setSelectedId(stored.id);
+    setJustSaved(stored.saved);
+  }, []);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -91,6 +86,9 @@ export function ProductsTable({
         (p.unitName?.toLowerCase().includes(needle) ?? false),
     );
   }, [products, q]);
+
+  const selectedProduct =
+    products.find((product) => product.id === selectedId) ?? null;
 
   return (
     <Card>
@@ -133,6 +131,7 @@ export function ProductsTable({
           <ImageField />
           <div className="sm:col-span-2">
             <Button type="submit" className="w-full sm:w-auto">
+              <Plus aria-hidden />
               Thêm sản phẩm
             </Button>
           </div>
@@ -146,6 +145,7 @@ export function ProductsTable({
           />
           {q.trim() ? (
             <Button type="button" variant="outline" size="sm" onClick={() => setQ("")}>
+              <X aria-hidden />
               Xóa lọc
             </Button>
           ) : null}
@@ -165,93 +165,44 @@ export function ProductsTable({
         ) : (
           <>
             <div className="space-y-3 md:hidden">
-              {filtered.map((p) => {
-                const formId = `update-m-${p.id}`;
-                return (
-                  <div
-                    key={p.id}
-                    className="space-y-3 rounded-lg border border-border p-3"
-                  >
-                    <ImageField currentUrl={p.imageUrl} form={formId} />
-                    <Input
-                      form={formId}
-                      name="name"
-                      defaultValue={p.name}
-                      required
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <SearchableSelect
-                        name="categoryId"
-                        options={categories}
-                        defaultValue={p.categoryId ?? ""}
-                        placeholder="Chưa phân loại"
-                        form={formId}
-                        className="w-full"
-                      />
-                      <SearchableSelect
-                        name="unitId"
-                        options={units}
-                        defaultValue={p.unitId ?? ""}
-                        placeholder="--"
-                        form={formId}
-                        className="w-full"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        form={formId}
-                        name="price"
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        step={1}
-                        defaultValue={p.price / 1000}
-                        className="w-28"
-                        required
-                      />
-                      <span className="text-sm text-muted-foreground">
-                        {formatVnd(p.price)}
+              {filtered.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-start gap-3 rounded-lg border border-border p-3"
+                >
+                  <ProductImage src={p.imageUrl} alt={p.name} size={56} />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {p.categoryName || "Chưa phân loại"}
+                      {" · "}
+                      {p.unitName || "--"}
+                    </p>
+                    <p className="text-sm">
+                      {p.price / 1000} nghìn
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {formatVnd(p.price)}
                         {p.unitName ? ` / ${p.unitName}` : ""}
                       </span>
-                    </div>
-                    <div className="flex gap-2">
-                      <form
-                        id={formId}
-                        action={updateProductAction}
-                        className="flex-1"
-                      >
-                        <RefreshAfterSubmit />
-                        <input type="hidden" name="id" value={p.id} />
-                        <Button
-                          type="submit"
-                          variant="secondary"
-                          className="w-full"
-                        >
-                          Lưu
-                        </Button>
-                      </form>
-                      <form action={deleteProductAction} className="flex-1">
-                        <RefreshAfterSubmit />
-                        <input type="hidden" name="id" value={p.id} />
-                        <Button
-                          type="submit"
-                          variant="destructive"
-                          className="w-full"
-                        >
-                          Xóa
-                        </Button>
-                      </form>
-                    </div>
+                    </p>
                   </div>
-                );
-              })}
+                  <ProductViewButton
+                    productName={p.name}
+                    onClick={() => {
+                      setSelectedId(p.id);
+                      setJustSaved(false);
+                      writeDialogState(p.id, false);
+                    }}
+                  />
+                </div>
+              ))}
             </div>
             <div className="hidden md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Ảnh</TableHead>
-                    <TableHead>Loại</TableHead>
                     <TableHead>Đơn vị</TableHead>
                     <TableHead>Tên</TableHead>
                     <TableHead>Đơn giá (nghìn)</TableHead>
@@ -260,87 +211,59 @@ export function ProductsTable({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((p) => {
-                    const formId = `update-${p.id}`;
-                    return (
-                      <TableRow key={p.id}>
-                        <TableCell>
-                          <ImageField currentUrl={p.imageUrl} form={formId} />
-                        </TableCell>
-                        <TableCell>
-                          <SearchableSelect
-                            name="categoryId"
-                            options={categories}
-                            defaultValue={p.categoryId ?? ""}
-                            placeholder="Chưa phân loại"
-                            form={formId}
+                  {filtered.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>
+                        <ProductImage src={p.imageUrl} alt={p.name} size={40} />
+                      </TableCell>
+                      <TableCell>{p.unitName || "--"}</TableCell>
+                      <TableCell className="font-medium">{p.name}</TableCell>
+                      <TableCell>{p.price / 1000}</TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {formatVnd(p.price)}
+                        {p.unitName ? ` / ${p.unitName}` : ""}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center justify-end">
+                          <ProductViewButton
+                            productName={p.name}
+                            onClick={() => {
+                              setSelectedId(p.id);
+                              setJustSaved(false);
+                              writeDialogState(p.id, false);
+                            }}
                           />
-                        </TableCell>
-                        <TableCell>
-                          <SearchableSelect
-                            name="unitId"
-                            options={units}
-                            defaultValue={p.unitId ?? ""}
-                            placeholder="--"
-                            form={formId}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            form={formId}
-                            name="name"
-                            defaultValue={p.name}
-                            className="min-w-40"
-                            required
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            form={formId}
-                            name="price"
-                            type="number"
-                            min={0}
-                            step={1}
-                            defaultValue={p.price / 1000}
-                            className="w-24"
-                            required
-                          />
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {formatVnd(p.price)}
-                          {p.unitName ? ` / ${p.unitName}` : ""}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center justify-end gap-2">
-                            <form
-                              id={formId}
-                              action={updateProductAction}
-                              className="inline"
-                            >
-                              <RefreshAfterSubmit />
-                              <input type="hidden" name="id" value={p.id} />
-                              <Button type="submit" variant="secondary" size="sm">
-                                Lưu
-                              </Button>
-                            </form>
-                            <form action={deleteProductAction} className="inline">
-                              <RefreshAfterSubmit />
-                              <input type="hidden" name="id" value={p.id} />
-                              <Button type="submit" variant="destructive" size="sm">
-                                Xóa
-                              </Button>
-                            </form>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             </div>
           </>
         )}
       </CardContent>
+      <ProductDetailDialog
+        product={selectedProduct}
+        categories={categories}
+        units={units}
+        open={selectedProduct !== null}
+        justSaved={justSaved}
+        onSaved={() => {
+          if (!selectedId) return;
+          setJustSaved(true);
+          writeDialogState(selectedId, true);
+        }}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedId(null);
+            setJustSaved(false);
+            writeDialogState(null);
+          }
+        }}
+        updateProductAction={updateProductAction}
+        deleteProductAction={deleteProductAction}
+      />
     </Card>
   );
 }

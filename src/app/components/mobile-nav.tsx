@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logoutAction } from "@/app/actions/auth";
+import { LogOut } from "lucide-react";
 
 type SessionInfo = {
   email: string;
@@ -64,8 +65,9 @@ export function MobileNav({ session }: { session: SessionInfo }) {
           <form action={logoutAction} className="h-full">
             <button
               type="submit"
-              className="flex h-full w-full items-center justify-center px-1 text-center text-xs font-medium text-muted-foreground"
+              className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-xs font-medium text-muted-foreground"
             >
+              <LogOut className="size-4" aria-hidden />
               Đăng xuất
             </button>
           </form>
