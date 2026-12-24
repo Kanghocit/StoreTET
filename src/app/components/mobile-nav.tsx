@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { logoutAction } from "@/app/actions/auth";
 import { LogOut, Package, Shield, Store, UserRound } from "lucide-react";
 
 type SessionInfo = {
@@ -82,15 +81,14 @@ export function MobileNav({ session }: { session: SessionInfo }) {
           );
         })}
         {session ? (
-          <form action={logoutAction} className="h-full">
-            <button
-              type="submit"
-              className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium text-muted-foreground transition-all duration-150 active:scale-95 active:brightness-95"
-            >
-              <LogOut className="size-4" aria-hidden />
-              Đăng xuất
-            </button>
-          </form>
+          <Link
+            href="/logout"
+            prefetch={false}
+            className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium text-muted-foreground transition-all duration-150 active:scale-95 active:brightness-95"
+          >
+            <LogOut className="size-4" aria-hidden />
+            Đăng xuất
+          </Link>
         ) : null}
       </div>
     </nav>
