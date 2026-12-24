@@ -1,22 +1,18 @@
 import { prisma } from "@/lib/db";
+import type { ShopCombo, ShopProduct } from "@/lib/shop-types";
 
-export type CatalogItem = {
-  id: string;
-  name: string;
-  price: number;
-  imageUrl?: string | null;
-  unit: string;
-  categoryName?: string;
-};
+export type CatalogItem = ShopProduct;
 
 const CATALOG_TTL_MS = 60_000;
 
 const globalForCatalog = globalThis as unknown as {
   productCatalog?: { items: CatalogItem[]; expiresAt: number };
+  comboCatalog?: { items: ShopCombo[]; expiresAt: number };
 };
 
 export function invalidateProductCatalog() {
   globalForCatalog.productCatalog = undefined;
+  globalForCatalog.comboCatalog = undefined;
 }
 
 export async function getProductCatalog(): Promise<CatalogItem[]> {
@@ -47,6 +43,60 @@ export async function getProductCatalog(): Promise<CatalogItem[]> {
   }));
 
   globalForCatalog.productCatalog = {
+    items,
+    expiresAt: Date.now() + CATALOG_TTL_MS,
+  };
+
+  return items;
+}
+
+export async function getActiveCombos(): Promise<ShopCombo[]> {
+  const cached = globalForCatalog.comboCatalog;
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.items;
+  }
+
+  const combos = await prisma.combo.findMany({
+    where: { active: true },
+    orderBy: { name: "asc" },
+    include: {
+      items: {
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              price: true,
+              unit: { select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const items = combos.map((combo) => {
+    const comboItems = combo.items.map((item) => ({
+      productId: item.product.id,
+      name: item.product.name,
+      qty: item.qty,
+      unit: item.product.unit?.name ?? "",
+    }));
+    const componentTotal = combo.items.reduce(
+      (sum, item) => sum + item.product.price * item.qty,
+      0,
+    );
+    return {
+      id: combo.id,
+      name: combo.name,
+      price: combo.price,
+      imageUrl: combo.imageUrl,
+      items: comboItems,
+      componentTotal,
+    };
+  });
+
+  globalForCatalog.comboCatalog = {
     items,
     expiresAt: Date.now() + CATALOG_TTL_MS,
   };

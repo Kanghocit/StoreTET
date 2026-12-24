@@ -16,9 +16,21 @@ enum Role {
 }
 
 enum OrderStatus {
-  PENDING
-  CONFIRMED
+  PREPARING
+  READY
+  SHIPPING
+  DELIVERED
   CANCELLED
+}
+
+enum FulfillmentType {
+  PICKUP
+  DELIVERY
+}
+
+enum OrderItemKind {
+  PRODUCT
+  COMBO
 }
 
 model User {
@@ -54,34 +66,75 @@ model Product {
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
   orderItems OrderItem[]
+  comboItems ComboItem[]
 
   @@index([name])
 }
 
+model Combo {
+  id         String      @id @default(auto()) @map("_id") @db.ObjectId
+  name       String
+  price      Int
+  imageUrl   String?
+  active     Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  items      ComboItem[]
+  orderItems OrderItem[]
+
+  @@index([name])
+}
+
+model ComboItem {
+  id        String  @id @default(auto()) @map("_id") @db.ObjectId
+  comboId   String  @db.ObjectId
+  combo     Combo   @relation(fields: [comboId], references: [id], onDelete: Cascade)
+  productId String  @db.ObjectId
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  qty       Int
+}
+
 model Order {
-  id                 String      @id @default(auto()) @map("_id") @db.ObjectId
-  code               String      @unique
-  status             OrderStatus @default(PENDING)
-  customerName       String
-  customerPhone      String
-  note               String?
-  total              Int
-  createdAt          DateTime    @default(now())
-  confirmedAt        DateTime?
-  confirmedByUserId  String?     @db.ObjectId
-  items              OrderItem[]
+  id                String          @id @default(auto()) @map("_id") @db.ObjectId
+  code              String          @unique
+  status            OrderStatus     @default(PREPARING)
+  customerName      String
+  customerPhone     String
+  customerAddress   String?
+  customerLat       Float?
+  customerLng       Float?
+  locationAccuracy  Float?
+  fulfillmentType   FulfillmentType @default(PICKUP)
+  shippingFee       Int             @default(0)
+  note              String?
+  total             Int
+  createdAt         DateTime        @default(now())
+  confirmedAt       DateTime?
+  confirmedByUserId String?         @db.ObjectId
+  items             OrderItem[]
 }
 
 model OrderItem {
-  id          String  @id @default(auto()) @map("_id") @db.ObjectId
-  orderId     String  @db.ObjectId
-  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId   String  @db.ObjectId
-  product     Product @relation(fields: [productId], references: [id])
-  productName String
-  imageUrl    String?
-  unitName    String?
-  unitPrice   Int
-  qty         Int
-  lineTotal   Int
+  id            String        @id @default(auto()) @map("_id") @db.ObjectId
+  orderId       String        @db.ObjectId
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind          OrderItemKind @default(PRODUCT)
+  productId     String?       @db.ObjectId
+  product       Product?      @relation(fields: [productId], references: [id])
+  comboId       String?       @db.ObjectId
+  combo         Combo?        @relation(fields: [comboId], references: [id])
+  productName   String
+  imageUrl      String?
+  unitName      String?
+  unitPrice     Int
+  qty           Int
+  lineTotal     Int
+  comboContents Json?
+}
+
+model RateLimit {
+  id      String   @id @default(auto()) @map("_id") @db.ObjectId
+  key     String   @unique
+  count   Int
+  resetAt DateTime
 }

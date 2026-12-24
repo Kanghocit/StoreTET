@@ -1,17 +1,28 @@
 "use server";
 
 import { z } from "zod";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { lineTotal } from "@/lib/money";
+import { getClientIpFromHeaders } from "@/lib/client-ip";
+import { hitRateLimit, RATE_LIMIT_MESSAGE } from "@/lib/rate-limit";
+import { nextStaffStatus } from "@/lib/order-status";
+import { isValidCoordinate } from "@/lib/maps";
 
 export type CreateOrderState =
-  | { ok: true; code: string; total: number }
+  | { ok: true; code: string; total: number; phone: string }
+  | { ok: false; error: string }
+  | null;
+
+export type LookupOrderState =
+  | { ok: true; code: string; phone: string }
   | { ok: false; error: string }
   | null;
 
 const itemSchema = z.object({
+  kind: z.enum(["product", "combo"]),
   id: z.string().min(1),
   qty: z.coerce.number().int().min(1),
 });
@@ -19,9 +30,19 @@ const itemSchema = z.object({
 const createOrderSchema = z.object({
   customerName: z.string().trim().min(1, "Vui lòng nhập tên khách."),
   customerPhone: z.string().trim().min(8, "Vui lòng nhập số điện thoại hợp lệ."),
+  fulfillmentType: z.enum(["PICKUP", "DELIVERY"]),
+  customerAddress: z.string().trim().optional(),
+  customerLat: z.coerce.number().optional(),
+  customerLng: z.coerce.number().optional(),
+  locationAccuracy: z.coerce.number().optional(),
   note: z.string().trim().optional(),
   items: z.array(itemSchema).min(1, "Giỏ hàng đang trống."),
 });
+
+function optionalNumber(value: FormDataEntryValue | null) {
+  const raw = String(value ?? "").trim();
+  return raw ? raw : undefined;
+}
 
 async function nextOrderCode() {
   const now = new Date();
@@ -39,6 +60,16 @@ export async function createOrderAction(
   _prev: CreateOrderState,
   formData: FormData,
 ): Promise<CreateOrderState> {
+  const honeypot = String(formData.get("company") ?? "").trim();
+  if (honeypot) {
+    return { ok: false, error: "Không thể gửi đơn hàng." };
+  }
+
+  const headerList = await headers();
+  const ip = getClientIpFromHeaders(headerList);
+  const ipLimit = await hitRateLimit(`order:ip:${ip}`, 5, 10 * 60_000);
+  if (!ipLimit.ok) return { ok: false, error: RATE_LIMIT_MESSAGE };
+
   let itemsRaw: unknown = [];
   try {
     itemsRaw = JSON.parse(String(formData.get("items") ?? "[]"));
@@ -49,6 +80,11 @@ export async function createOrderAction(
   const parsed = createOrderSchema.safeParse({
     customerName: formData.get("customerName"),
     customerPhone: formData.get("customerPhone"),
+    fulfillmentType: formData.get("fulfillmentType"),
+    customerAddress: formData.get("customerAddress") || undefined,
+    customerLat: optionalNumber(formData.get("customerLat")),
+    customerLng: optionalNumber(formData.get("customerLng")),
+    locationAccuracy: optionalNumber(formData.get("locationAccuracy")),
     note: formData.get("note") || undefined,
     items: itemsRaw,
   });
@@ -60,42 +96,129 @@ export async function createOrderAction(
     };
   }
 
-  const merged = new Map<string, number>();
+  if (
+    parsed.data.fulfillmentType === "DELIVERY" &&
+    !parsed.data.customerAddress
+  ) {
+    return { ok: false, error: "Vui lòng nhập địa chỉ giao hàng." };
+  }
+
+  const hasLat = parsed.data.customerLat != null;
+  const hasLng = parsed.data.customerLng != null;
+  if (parsed.data.fulfillmentType === "DELIVERY") {
+    if (!hasLat || !hasLng) {
+      return {
+        ok: false,
+        error: "Vui lòng gửi vị trí hiện tại để shop giao hàng dễ hơn.",
+      };
+    }
+    if (!isValidCoordinate(parsed.data.customerLat!, parsed.data.customerLng!)) {
+      return { ok: false, error: "Vị trí giao hàng không hợp lệ." };
+    }
+  }
+
+  const phoneLimit = await hitRateLimit(
+    `order:phone:${parsed.data.customerPhone}`,
+    3,
+    10 * 60_000,
+  );
+  if (!phoneLimit.ok) return { ok: false, error: RATE_LIMIT_MESSAGE };
+
+  const productQty = new Map<string, number>();
+  const comboQty = new Map<string, number>();
   for (const item of parsed.data.items) {
-    merged.set(item.id, (merged.get(item.id) ?? 0) + item.qty);
+    const target = item.kind === "combo" ? comboQty : productQty;
+    target.set(item.id, (target.get(item.id) ?? 0) + item.qty);
   }
 
-  const products = await prisma.product.findMany({
-    where: { id: { in: [...merged.keys()] } },
-    include: { unit: true },
-  });
+  const [products, combos] = await Promise.all([
+    productQty.size
+      ? prisma.product.findMany({
+          where: { id: { in: [...productQty.keys()] } },
+          include: { unit: true },
+        })
+      : Promise.resolve([]),
+    comboQty.size
+      ? prisma.combo.findMany({
+          where: { id: { in: [...comboQty.keys()] }, active: true },
+          include: {
+            items: {
+              include: {
+                product: { select: { name: true, unit: { select: { name: true } } } },
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
-  if (products.length !== merged.size) {
-    return { ok: false, error: "Một số sản phẩm không còn tồn tại." };
+  if (products.length !== productQty.size || combos.length !== comboQty.size) {
+    return { ok: false, error: "Một số sản phẩm hoặc combo không còn bán." };
   }
 
-  const orderItems = products.map((product) => {
-    const qty = merged.get(product.id) ?? 0;
-    return {
-      productId: product.id,
-      productName: product.name,
-      imageUrl: product.imageUrl,
-      unitName: product.unit?.name ?? null,
-      unitPrice: product.price,
-      qty,
-      lineTotal: lineTotal(product.price, qty),
-    };
-  });
+  const orderItems = [
+    ...products.map((product) => {
+      const qty = productQty.get(product.id) ?? 0;
+      return {
+        kind: "PRODUCT" as const,
+        productId: product.id,
+        productName: product.name,
+        imageUrl: product.imageUrl,
+        unitName: product.unit?.name ?? null,
+        unitPrice: product.price,
+        qty,
+        lineTotal: lineTotal(product.price, qty),
+      };
+    }),
+    ...combos.map((combo) => {
+      const qty = comboQty.get(combo.id) ?? 0;
+      return {
+        kind: "COMBO" as const,
+        comboId: combo.id,
+        productName: combo.name,
+        imageUrl: combo.imageUrl,
+        unitName: "combo",
+        unitPrice: combo.price,
+        qty,
+        lineTotal: lineTotal(combo.price, qty),
+        comboContents: combo.items.map((item) => ({
+          name: item.product.name,
+          qty: item.qty,
+          unit: item.product.unit?.name ?? "",
+        })),
+      };
+    }),
+  ];
 
-  const total = orderItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const shippingFee = 0;
+  const total =
+    orderItems.reduce((sum, item) => sum + item.lineTotal, 0) + shippingFee;
   const code = await nextOrderCode();
 
   await prisma.order.create({
     data: {
       code,
-      status: "PENDING",
+      status: "PREPARING",
       customerName: parsed.data.customerName,
       customerPhone: parsed.data.customerPhone,
+      customerAddress:
+        parsed.data.fulfillmentType === "DELIVERY"
+          ? parsed.data.customerAddress
+          : null,
+      customerLat:
+        parsed.data.fulfillmentType === "DELIVERY"
+          ? parsed.data.customerLat
+          : null,
+      customerLng:
+        parsed.data.fulfillmentType === "DELIVERY"
+          ? parsed.data.customerLng
+          : null,
+      locationAccuracy:
+        parsed.data.fulfillmentType === "DELIVERY"
+          ? parsed.data.locationAccuracy ?? null
+          : null,
+      fulfillmentType: parsed.data.fulfillmentType,
+      shippingFee,
       note: parsed.data.note || null,
       total,
       items: { create: orderItems },
@@ -104,29 +227,62 @@ export async function createOrderAction(
 
   revalidatePath("/orders");
   revalidatePath("/");
-  return { ok: true, code, total };
+  return {
+    ok: true,
+    code,
+    total,
+    phone: parsed.data.customerPhone,
+  };
 }
 
-export async function confirmOrderAction(formData: FormData) {
+export async function lookupOrderAction(
+  _prev: LookupOrderState,
+  formData: FormData,
+): Promise<LookupOrderState> {
+  const headerList = await headers();
+  const ip = getClientIpFromHeaders(headerList);
+  const limit = await hitRateLimit(`lookup:ip:${ip}`, 20, 10 * 60_000);
+  if (!limit.ok) return { ok: false, error: RATE_LIMIT_MESSAGE };
+
+  const code = String(formData.get("code") ?? "")
+    .trim()
+    .toUpperCase();
+  const phone = String(formData.get("phone") ?? "").trim();
+  if (!code || phone.length < 8) {
+    return { ok: false, error: "Vui lòng nhập mã đơn và số điện thoại." };
+  }
+
+  const order = await prisma.order.findUnique({ where: { code } });
+  if (!order || order.customerPhone !== phone) {
+    return { ok: false, error: "Không tìm thấy đơn hàng." };
+  }
+
+  return { ok: true, code: order.code, phone: order.customerPhone };
+}
+
+export async function advanceOrderAction(formData: FormData) {
   const session = await requireUser();
   const id = String(formData.get("id") ?? "");
   if (!id) throw new Error("Thiếu mã đơn.");
 
   const order = await prisma.order.findUnique({ where: { id } });
   if (!order) throw new Error("Không tìm thấy đơn.");
-  if (order.status !== "PENDING") throw new Error("Chỉ xác nhận đơn đang chờ.");
+
+  const next = nextStaffStatus(order.status, order.fulfillmentType);
+  if (!next) throw new Error("Đơn này không thể chuyển trạng thái tiếp.");
 
   await prisma.order.update({
     where: { id },
     data: {
-      status: "CONFIRMED",
-      confirmedAt: new Date(),
-      confirmedByUserId: session.userId,
+      status: next,
+      confirmedAt: order.confirmedAt ?? new Date(),
+      confirmedByUserId: order.confirmedByUserId ?? session.userId,
     },
   });
 
   revalidatePath("/orders");
   revalidatePath(`/orders/${id}`);
+  revalidatePath(`/don-hang/${order.code}`);
 }
 
 export async function cancelOrderAction(formData: FormData) {
@@ -137,6 +293,7 @@ export async function cancelOrderAction(formData: FormData) {
   const order = await prisma.order.findUnique({ where: { id } });
   if (!order) throw new Error("Không tìm thấy đơn.");
   if (order.status === "CANCELLED") throw new Error("Đơn đã hủy.");
+  if (order.status === "DELIVERED") throw new Error("Đơn đã hoàn tất.");
 
   await prisma.order.update({
     where: { id },
@@ -145,4 +302,5 @@ export async function cancelOrderAction(formData: FormData) {
 
   revalidatePath("/orders");
   revalidatePath(`/orders/${id}`);
+  revalidatePath(`/don-hang/${order.code}`);
 }

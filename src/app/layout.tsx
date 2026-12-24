@@ -23,16 +23,16 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KhangStore - Tra cứu giá & tính tiền",
+  title: "KhangStore - Cửa hàng tạp hóa",
   description:
-    "Tra cứu giá sản phẩm, tính tiền đơn hàng và quản lý mặt hàng với phân quyền admin/user.",
+    "Xem sản phẩm, combo, đặt hàng nhận tại shop hoặc ship tận nhà.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F8FAFC",
+  themeColor: "#F4F7FB",
 };
 
 export default async function RootLayout({
@@ -46,12 +46,12 @@ export default async function RootLayout({
       lang="vi"
       className={`${nunitoSans.variable} ${rubik.variable} ${geistMono.variable} h-dvh antialiased`}
     >
-      <body className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+      <body className="flex h-dvh flex-col overflow-hidden text-foreground">
         <div className="flex min-h-0 flex-1 flex-col pt-[env(safe-area-inset-top)]">
-          <header className="sticky top-0 z-40 shrink-0 border-b border-border bg-card">
+          <header className="glass sticky top-0 z-40 shrink-0 border-x-0 border-t-0">
             <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3">
               <Link href="/" className="flex min-h-11 items-center gap-2">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+                <span className="brand-fill inline-flex h-8 w-8 items-center justify-center rounded-xl text-xs font-semibold text-primary-foreground">
                   KS
                 </span>
                 <span className="flex flex-col">
@@ -59,25 +59,32 @@ export default async function RootLayout({
                     KhangStore
                   </span>
                   <span className="hidden text-[11px] text-muted-foreground sm:block">
-                    Tra cứu giá và tính tiền
+                    Cửa hàng tạp hóa
                   </span>
                 </span>
               </Link>
               <nav className="hidden items-center gap-2 text-sm font-medium text-foreground md:flex">
                 <Link
                   href="/"
-                  className="rounded-md px-3 py-1 transition-colors duration-200 hover:bg-muted"
+                  className="rounded-full px-3 py-1 transition-colors duration-200 hover:bg-white/50"
                 >
-                  Tra cứu
+                  Cửa hàng
+                </Link>
+                <Link
+                  href="/don-hang"
+                  className="rounded-full px-3 py-1 transition-colors duration-200 hover:bg-white/50"
+                >
+                  Đơn của tôi
                 </Link>
                 <SessionNav session={session} />
               </nav>
             </div>
           </header>
-          <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-y-auto px-3 py-4 pb-24 sm:px-4 md:py-6 md:pb-6 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-y-auto px-3 py-4 sm:px-4 md:py-6 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             {children}
           </main>
-          <footer className="z-40 hidden shrink-0 border-t border-border bg-card py-3 text-center text-xs text-muted-foreground md:block">
+          <div id="mobile-cart-slot" className="shrink-0 md:hidden" />
+          <footer className="glass z-40 hidden shrink-0 border-x-0 border-b-0 py-3 text-center text-xs text-muted-foreground md:block">
             © {new Date().getFullYear()} KhangStore
           </footer>
           <MobileNav
@@ -100,7 +107,7 @@ function SessionNav({
     return (
       <Link
         href="/login"
-        className="rounded-md px-3 py-1.5 transition-colors duration-200 hover:bg-muted"
+        className="rounded-full px-3 py-1.5 transition-colors duration-200 hover:bg-white/50"
       >
         Đăng nhập
       </Link>
@@ -111,14 +118,14 @@ function SessionNav({
     <div className="flex items-center gap-2">
       <Link
         href="/orders"
-        className="rounded-md px-3 py-1.5 transition-colors duration-200 hover:bg-muted"
+        className="rounded-full px-3 py-1.5 transition-colors duration-200 hover:bg-white/50"
       >
         Đơn hàng
       </Link>
       {session.role === "ADMIN" ? (
         <Link
           href="/admin"
-          className="rounded-md px-3 py-1.5 transition-colors duration-200 hover:bg-muted"
+          className="rounded-full px-3 py-1.5 transition-colors duration-200 hover:bg-white/50"
         >
           Admin
         </Link>
@@ -129,7 +136,7 @@ function SessionNav({
       <form action={logoutAction}>
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground transition-colors duration-200 hover:bg-muted"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/50 px-3 py-1.5 text-xs text-foreground backdrop-blur-md transition-colors duration-200 hover:bg-white/70"
         >
           <LogOut className="size-3.5" aria-hidden />
           Đăng xuất

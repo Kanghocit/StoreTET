@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { formatVnd } from "@/lib/money";
-import { cancelOrderAction, confirmOrderAction } from "@/app/actions/orders";
+import { advanceOrderAction, cancelOrderAction } from "@/app/actions/orders";
 import { ProductImage } from "@/components/product-image";
 import { Button } from "@/components/ui/button";
 import { Check, X } from "lucide-react";
+import { OrderLocation } from "@/app/components/order-location";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Table,
@@ -16,12 +17,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  customerStatusLabel,
+  FULFILLMENT_LABEL,
+  nextStaffActionLabel,
+} from "@/lib/order-status";
 
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: "Chờ xác nhận",
-  CONFIRMED: "Đã xác nhận",
-  CANCELLED: "Đã hủy",
-};
+type ComboContent = { name: string; qty: number; unit?: string };
 
 export default async function OrderDetailPage({
   params,
@@ -36,6 +38,8 @@ export default async function OrderDetailPage({
   });
   if (!order) notFound();
 
+  const nextLabel = nextStaffActionLabel(order.status, order.fulfillmentType);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -47,20 +51,37 @@ export default async function OrderDetailPage({
           </p>
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{order.code}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {STATUS_LABEL[order.status]} · {order.customerName} · {order.customerPhone}
+            {customerStatusLabel(order.status, order.fulfillmentType)} ·{" "}
+            {FULFILLMENT_LABEL[order.fulfillmentType]} · {order.customerName} ·{" "}
+            {order.customerPhone}
           </p>
+          {order.customerAddress ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Địa chỉ: {order.customerAddress}
+            </p>
+          ) : null}
+          {order.fulfillmentType === "DELIVERY" ? (
+            <div className="mt-3">
+              <OrderLocation
+                lat={order.customerLat}
+                lng={order.customerLng}
+                accuracy={order.locationAccuracy}
+                showDirections
+              />
+            </div>
+          ) : null}
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          {order.status === "PENDING" ? (
-            <form action={confirmOrderAction} className="w-full sm:w-auto">
+          {nextLabel ? (
+            <form action={advanceOrderAction} className="w-full sm:w-auto">
               <input type="hidden" name="id" value={order.id} />
               <Button type="submit" variant="cta" className="w-full sm:w-auto">
                 <Check aria-hidden />
-                Xác nhận đơn
+                {nextLabel}
               </Button>
             </form>
           ) : null}
-          {order.status !== "CANCELLED" ? (
+          {order.status !== "CANCELLED" && order.status !== "DELIVERED" ? (
             <form action={cancelOrderAction} className="w-full sm:w-auto">
               <input type="hidden" name="id" value={order.id} />
               <Button type="submit" variant="destructive" className="w-full sm:w-auto">
@@ -78,32 +99,43 @@ export default async function OrderDetailPage({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-3 md:hidden">
-            {order.items.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-start gap-3 rounded-lg border border-border p-3"
-              >
-                <ProductImage
-                  src={item.imageUrl}
-                  alt={item.productName}
-                  size={48}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">{item.productName}</div>
-                  {item.unitName ? (
-                    <div className="text-xs text-muted-foreground">
-                      {item.unitName}
+            {order.items.map((item) => {
+              const comboContents = Array.isArray(item.comboContents)
+                ? (item.comboContents as ComboContent[])
+                : [];
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-start gap-3 rounded-lg border border-border p-3"
+                >
+                  <ProductImage
+                    src={item.imageUrl}
+                    alt={item.productName}
+                    size={48}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{item.productName}</div>
+                    {comboContents.length > 0 ? (
+                      <div className="text-xs text-muted-foreground">
+                        {comboContents
+                          .map((content) => `${content.name} × ${content.qty}`)
+                          .join(", ")}
+                      </div>
+                    ) : item.unitName ? (
+                      <div className="text-xs text-muted-foreground">
+                        {item.unitName}
+                      </div>
+                    ) : null}
+                    <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+                      <span className="text-muted-foreground">
+                        {formatVnd(item.unitPrice)} × {item.qty}
+                      </span>
+                      <span className="font-semibold">{formatVnd(item.lineTotal)}</span>
                     </div>
-                  ) : null}
-                  <div className="mt-2 flex items-center justify-between gap-2 text-sm">
-                    <span className="text-muted-foreground">
-                      {formatVnd(item.unitPrice)} × {item.qty}
-                    </span>
-                    <span className="font-semibold">{formatVnd(item.lineTotal)}</span>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <div className="hidden md:block">
             <Table>
@@ -116,34 +148,47 @@ export default async function OrderDetailPage({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {order.items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <ProductImage
-                          src={item.imageUrl}
-                          alt={item.productName}
-                          size={40}
-                        />
-                        <div>
-                          <div className="font-medium">{item.productName}</div>
-                          {item.unitName ? (
-                            <div className="text-xs text-muted-foreground">
-                              {item.unitName}
-                            </div>
-                          ) : null}
+                {order.items.map((item) => {
+                  const comboContents = Array.isArray(item.comboContents)
+                    ? (item.comboContents as ComboContent[])
+                    : [];
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <ProductImage
+                            src={item.imageUrl}
+                            alt={item.productName}
+                            size={40}
+                          />
+                          <div>
+                            <div className="font-medium">{item.productName}</div>
+                            {comboContents.length > 0 ? (
+                              <div className="text-xs text-muted-foreground">
+                                {comboContents
+                                  .map(
+                                    (content) => `${content.name} × ${content.qty}`,
+                                  )
+                                  .join(", ")}
+                              </div>
+                            ) : item.unitName ? (
+                              <div className="text-xs text-muted-foreground">
+                                {item.unitName}
+                              </div>
+                            ) : null}
+                          </div>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {formatVnd(item.unitPrice)}
-                    </TableCell>
-                    <TableCell className="text-right">{item.qty}</TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatVnd(item.lineTotal)}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {formatVnd(item.unitPrice)}
+                      </TableCell>
+                      <TableCell className="text-right">{item.qty}</TableCell>
+                      <TableCell className="text-right font-medium">
+                        {formatVnd(item.lineTotal)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

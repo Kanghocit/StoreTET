@@ -11,12 +11,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  customerStatusLabel,
+  FULFILLMENT_LABEL,
+  ORDER_STATUS_LABEL,
+} from "@/lib/order-status";
+import type { OrderStatus } from "@prisma/client";
 
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: "Chờ xác nhận",
-  CONFIRMED: "Đã xác nhận",
-  CANCELLED: "Đã hủy",
-};
+const STATUSES: OrderStatus[] = [
+  "PREPARING",
+  "READY",
+  "SHIPPING",
+  "DELIVERED",
+  "CANCELLED",
+];
 
 export default async function OrdersPage({
   searchParams,
@@ -25,12 +33,9 @@ export default async function OrdersPage({
 }) {
   await requireUser();
   const params = await searchParams;
-  const status =
-    params.status === "PENDING" ||
-    params.status === "CONFIRMED" ||
-    params.status === "CANCELLED"
-      ? params.status
-      : undefined;
+  const status = STATUSES.includes(params.status as OrderStatus)
+    ? (params.status as OrderStatus)
+    : undefined;
 
   const orders = await prisma.order.findMany({
     where: status ? { status } : undefined,
@@ -40,9 +45,11 @@ export default async function OrdersPage({
 
   const filters = [
     { href: "/orders", label: "Tất cả", active: !status },
-    { href: "/orders?status=PENDING", label: "Chờ xác nhận", active: status === "PENDING" },
-    { href: "/orders?status=CONFIRMED", label: "Đã xác nhận", active: status === "CONFIRMED" },
-    { href: "/orders?status=CANCELLED", label: "Đã hủy", active: status === "CANCELLED" },
+    ...STATUSES.map((value) => ({
+      href: `/orders?status=${value}`,
+      label: ORDER_STATUS_LABEL[value],
+      active: status === value,
+    })),
   ];
 
   return (
@@ -50,7 +57,7 @@ export default async function OrdersPage({
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Đơn hàng</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Xem đơn khách gửi, kiểm tra tổng tiền rồi xác nhận.
+          Xem đơn khách gửi, chuẩn bị hàng rồi cập nhật giao nhận.
         </p>
       </div>
 
@@ -61,7 +68,7 @@ export default async function OrdersPage({
             href={filter.href}
             className={`inline-flex min-h-11 items-center rounded-md border px-3 py-2 text-sm transition-colors duration-200 md:min-h-9 ${
               filter.active
-                ? "border-primary bg-primary text-primary-foreground"
+                ? "brand-fill border-transparent text-primary-foreground"
                 : "border-border bg-card hover:bg-muted"
             }`}
           >
@@ -95,7 +102,9 @@ export default async function OrdersPage({
                           {order.customerName} · {order.customerPhone}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">
-                          {STATUS_LABEL[order.status]} · {order.items.length} mặt hàng
+                          {customerStatusLabel(order.status, order.fulfillmentType)} ·{" "}
+                          {FULFILLMENT_LABEL[order.fulfillmentType]} ·{" "}
+                          {order.items.length} mặt hàng
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
@@ -115,6 +124,7 @@ export default async function OrdersPage({
                       <TableHead>Mã đơn</TableHead>
                       <TableHead>Khách</TableHead>
                       <TableHead>SĐT</TableHead>
+                      <TableHead>Hình thức</TableHead>
                       <TableHead>Trạng thái</TableHead>
                       <TableHead className="text-right">Tổng tiền</TableHead>
                       <TableHead className="text-right">Chi tiết</TableHead>
@@ -126,7 +136,12 @@ export default async function OrdersPage({
                         <TableCell className="font-medium">{order.code}</TableCell>
                         <TableCell>{order.customerName}</TableCell>
                         <TableCell>{order.customerPhone}</TableCell>
-                        <TableCell>{STATUS_LABEL[order.status]}</TableCell>
+                        <TableCell>
+                          {FULFILLMENT_LABEL[order.fulfillmentType]}
+                        </TableCell>
+                        <TableCell>
+                          {customerStatusLabel(order.status, order.fulfillmentType)}
+                        </TableCell>
                         <TableCell className="text-right font-semibold">
                           {formatVnd(order.total)}
                         </TableCell>

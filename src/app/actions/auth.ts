@@ -2,9 +2,16 @@
 
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { clearSession, createSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { getClientIpFromHeaders } from "@/lib/client-ip";
+import {
+  hitRateLimit,
+  isRateLimited,
+  RATE_LIMIT_MESSAGE,
+} from "@/lib/rate-limit";
 
 export type LoginState = { error: string | null };
 
@@ -22,6 +29,13 @@ function safeNext(next?: string) {
 }
 
 export async function loginAction(_prev: LoginState, formData: FormData) {
+  const headerList = await headers();
+  const ip = getClientIpFromHeaders(headerList);
+  const key = `login:ip:${ip}`;
+  if (await isRateLimited(key, 8)) {
+    return { error: RATE_LIMIT_MESSAGE };
+  }
+
   const parsed = loginSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
@@ -35,10 +49,14 @@ export async function loginAction(_prev: LoginState, formData: FormData) {
   const { email, password, next } = parsed.data;
   const remember = formData.get("remember") === "on";
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) return { error: "Email hoặc mật khẩu không đúng." };
+  const passwordOk = user
+    ? await bcrypt.compare(password, user.passwordHash)
+    : false;
 
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return { error: "Email hoặc mật khẩu không đúng." };
+  if (!user || !passwordOk) {
+    await hitRateLimit(key, 8, 15 * 60_000);
+    return { error: "Email hoặc mật khẩu không đúng." };
+  }
 
   await createSession(
     { userId: user.id, email: user.email, role: user.role },
@@ -51,4 +69,3 @@ export async function logoutAction() {
   await clearSession();
   redirect("/");
 }
-

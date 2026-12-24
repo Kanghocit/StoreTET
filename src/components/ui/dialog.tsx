@@ -60,7 +60,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "bg-card text-card-foreground fixed top-[50%] left-[50%] z-50 grid w-[calc(100%-1.5rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border p-4 shadow-lg sm:p-6",
+          "glass-strong text-card-foreground fixed top-[50%] left-[50%] z-50 grid w-[calc(100%-1.5rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-[1.4rem] p-4 sm:p-6",
           "max-h-[min(90dvh,52rem)] overflow-y-auto",
           className
         )}

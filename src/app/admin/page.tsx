@@ -10,7 +10,7 @@ import { AdminTabs } from "./admin-tabs";
 export default async function AdminPage() {
   await requireAdmin();
 
-  const [categories, units, products] = await Promise.all([
+  const [categories, units, products, combos] = await Promise.all([
     prisma.category.findMany({ orderBy: { name: "asc" } }),
     prisma.unit.findMany({ orderBy: { name: "asc" } }),
     prisma.product.findMany({
@@ -26,6 +26,16 @@ export default async function AdminPage() {
         unit: { select: { name: true } },
       },
     }),
+    prisma.combo.findMany({
+      orderBy: { name: "asc" },
+      include: {
+        items: {
+          include: {
+            product: { select: { id: true, name: true, price: true } },
+          },
+        },
+      },
+    }),
   ]);
 
   const productsForTable = products.map((p) => ({
@@ -37,6 +47,20 @@ export default async function AdminPage() {
     categoryName: p.category?.name ?? null,
     unitId: p.unitId ?? undefined,
     unitName: p.unit?.name ?? null,
+  }));
+
+  const combosForTable = combos.map((combo) => ({
+    id: combo.id,
+    name: combo.name,
+    price: combo.price,
+    imageUrl: combo.imageUrl,
+    active: combo.active,
+    items: combo.items.map((item) => ({
+      productId: item.product.id,
+      name: item.product.name,
+      qty: item.qty,
+      price: item.product.price,
+    })),
   }));
 
   return (
@@ -52,6 +76,7 @@ export default async function AdminPage() {
         categories={categories}
         units={units}
         products={productsForTable}
+        combos={combosForTable}
         createProductAction={createProductAction}
         updateProductAction={updateProductAction}
         deleteProductAction={deleteProductAction}

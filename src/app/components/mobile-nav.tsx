@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logoutAction } from "@/app/actions/auth";
-import { LogOut } from "lucide-react";
+import { LogOut, Package, Shield, Store, UserRound } from "lucide-react";
 
 type SessionInfo = {
   email: string;
@@ -13,23 +13,41 @@ type SessionInfo = {
 export function MobileNav({ session }: { session: SessionInfo }) {
   const pathname = usePathname();
   const items = [
-    { href: "/", label: "Tra cứu", match: (path: string) => path === "/" },
-    session
-      ? {
-          href: "/orders",
-          label: "Đơn hàng",
-          match: (path: string) => path.startsWith("/orders"),
-        }
-      : {
-          href: "/login",
-          label: "Đăng nhập",
-          match: (path: string) => path.startsWith("/login"),
-        },
+    {
+      href: "/",
+      label: "Cửa hàng",
+      icon: Store,
+      match: (path: string) => path === "/",
+    },
+    {
+      href: "/don-hang",
+      label: "Đơn của tôi",
+      icon: Package,
+      match: (path: string) => path.startsWith("/don-hang"),
+    },
+    ...(session
+      ? [
+          {
+            href: "/orders",
+            label: "Đơn hàng",
+            icon: Package,
+            match: (path: string) => path.startsWith("/orders"),
+          },
+        ]
+      : [
+          {
+            href: "/login",
+            label: "Đăng nhập",
+            icon: UserRound,
+            match: (path: string) => path.startsWith("/login"),
+          },
+        ]),
     ...(session?.role === "ADMIN"
       ? [
           {
             href: "/admin",
             label: "Admin",
+            icon: Shield,
             match: (path: string) => path.startsWith("/admin"),
           },
         ]
@@ -40,7 +58,7 @@ export function MobileNav({ session }: { session: SessionInfo }) {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="glass-strong z-40 mx-3 mb-[calc(0.55rem+env(safe-area-inset-bottom))] shrink-0 rounded-[1.6rem] md:hidden"
       aria-label="Điều hướng chính"
     >
       <div
@@ -49,14 +67,16 @@ export function MobileNav({ session }: { session: SessionInfo }) {
       >
         {items.map((item) => {
           const active = item.match(pathname);
+          const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center justify-center px-1 text-center text-xs font-medium ${
-                active ? "text-primary" : "text-muted-foreground"
+              className={`flex flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium ${
+                active ? "text-cta" : "text-muted-foreground"
               }`}
             >
+              <Icon className="size-4" aria-hidden />
               {item.label}
             </Link>
           );
@@ -65,7 +85,7 @@ export function MobileNav({ session }: { session: SessionInfo }) {
           <form action={logoutAction} className="h-full">
             <button
               type="submit"
-              className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-xs font-medium text-muted-foreground"
+              className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium text-muted-foreground"
             >
               <LogOut className="size-4" aria-hidden />
               Đăng xuất

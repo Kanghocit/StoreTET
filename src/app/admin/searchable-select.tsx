@@ -16,6 +16,7 @@ export function SearchableSelect({
   className,
   allowEmpty = true,
   form,
+  onValueChange,
 }: {
   name: string;
   options: Option[];
@@ -24,6 +25,7 @@ export function SearchableSelect({
   className?: string;
   allowEmpty?: boolean;
   form?: string;
+  onValueChange?: (id: string) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -86,6 +88,7 @@ export function SearchableSelect({
                   type="button"
                   onClick={() => {
                     setSelectedId("");
+                    onValueChange?.("");
                     setIsOpen(false);
                     setSearch("");
                   }}
@@ -104,6 +107,7 @@ export function SearchableSelect({
                   type="button"
                   onClick={() => {
                     setSelectedId(o.id);
+                    onValueChange?.(o.id);
                     setIsOpen(false);
                     setSearch("");
                   }}

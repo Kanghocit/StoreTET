@@ -1,0 +1,551 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { Search, ShoppingCart, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ProductImage } from "@/components/product-image";
+import { QuantityStepper } from "@/app/components/quantity-stepper";
+import { formatVnd } from "@/lib/money";
+import { cartCount, cartTotal, readCart, writeCart } from "@/lib/cart-storage";
+import type { CartLine, ShopCombo, ShopProduct } from "@/lib/shop-types";
+
+function lineKey(kind: CartLine["kind"], id: string) {
+  return `${kind}:${id}`;
+}
+
+function CategoryChipRow({
+  categories,
+  category,
+  onSelect,
+}: {
+  categories: string[];
+  category: string;
+  onSelect: (name: string) => void;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startScroll: 0,
+    moved: false,
+  });
+
+  useEffect(() => {
+    const selected = scrollerRef.current?.querySelector<HTMLElement>(
+      '[aria-pressed="true"]',
+    );
+    selected?.scrollIntoView({
+      inline: "nearest",
+      block: "nearest",
+      behavior: "smooth",
+    });
+  }, [category]);
+
+  return (
+    <div
+      ref={scrollerRef}
+      className="-mx-3 flex w-[calc(100%+1.5rem)] max-w-[calc(100%+1.5rem)] min-w-0 cursor-grab gap-2 overflow-x-auto overflow-y-hidden px-3 pb-1 touch-pan-x active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        const scroller = scrollerRef.current;
+        if (!scroller) return;
+        dragRef.current = {
+          active: true,
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startScroll: scroller.scrollLeft,
+          moved: false,
+        };
+        scroller.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const drag = dragRef.current;
+        const scroller = scrollerRef.current;
+        if (!drag.active || !scroller || event.pointerId !== drag.pointerId) {
+          return;
+        }
+        const delta = event.clientX - drag.startX;
+        if (Math.abs(delta) > 6) drag.moved = true;
+        scroller.scrollLeft = drag.startScroll - delta;
+      }}
+      onPointerUp={(event) => {
+        const scroller = scrollerRef.current;
+        if (scroller?.hasPointerCapture(event.pointerId)) {
+          scroller.releasePointerCapture(event.pointerId);
+        }
+        dragRef.current.active = false;
+      }}
+      onPointerCancel={(event) => {
+        const scroller = scrollerRef.current;
+        if (scroller?.hasPointerCapture(event.pointerId)) {
+          scroller.releasePointerCapture(event.pointerId);
+        }
+        dragRef.current.active = false;
+      }}
+      onWheel={(event) => {
+        const scroller = scrollerRef.current;
+        if (!scroller) return;
+        if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+        scroller.scrollLeft += event.deltaY;
+      }}
+    >
+      {categories.map((name) => {
+        const selected = category === name;
+        return (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => {
+              if (dragRef.current.moved) {
+                dragRef.current.moved = false;
+                return;
+              }
+              onSelect(name);
+            }}
+            className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-sm whitespace-nowrap transition-colors duration-200 ${
+              selected
+                ? "brand-fill border-transparent text-primary-foreground"
+                : "border-white/60 bg-white/45 text-foreground backdrop-blur-md hover:bg-white/70"
+            }`}
+          >
+            {name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ShopApp({
+  products,
+  combos,
+}: {
+  products: ShopProduct[];
+  combos: ShopCombo[];
+}) {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("Tất cả");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [cartSlot, setCartSlot] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setCart(readCart());
+    setReady(true);
+    setCartSlot(document.getElementById("mobile-cart-slot"));
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    writeCart(cart);
+  }, [cart, ready]);
+
+  const categories = useMemo(() => {
+    const names = new Set<string>();
+    for (const product of products) {
+      if (product.categoryName) names.add(product.categoryName);
+    }
+    return ["Tất cả", ...(combos.length ? ["Combo"] : []), ...[...names].sort()];
+  }, [products, combos.length]);
+
+  const needle = query.trim().toLowerCase();
+
+  const visibleCombos = useMemo(() => {
+    if (category !== "Tất cả" && category !== "Combo") return [];
+    return combos.filter((combo) => {
+      if (!needle) return true;
+      return (
+        combo.name.toLowerCase().includes(needle) ||
+        combo.items.some((item) => item.name.toLowerCase().includes(needle))
+      );
+    });
+  }, [combos, category, needle]);
+
+  const visibleProducts = useMemo(() => {
+    if (category === "Combo") return [];
+    return products.filter((product) => {
+      const matchCategory =
+        category === "Tất cả" || product.categoryName === category;
+      if (!matchCategory) return false;
+      if (!needle) return true;
+      return (
+        product.name.toLowerCase().includes(needle) ||
+        (product.categoryName?.toLowerCase().includes(needle) ?? false)
+      );
+    });
+  }, [products, category, needle]);
+
+  const addProduct = (product: ShopProduct) => {
+    setCart((prev) => {
+      const existing = prev.find(
+        (item) => item.kind === "product" && item.id === product.id,
+      );
+      if (existing) {
+        return prev.map((item) =>
+          item.kind === "product" && item.id === product.id
+            ? { ...item, qty: item.qty + 1 }
+            : item,
+        );
+      }
+      return [
+        ...prev,
+        {
+          kind: "product",
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          imageUrl: product.imageUrl,
+          unit: product.unit,
+          qty: 1,
+        },
+      ];
+    });
+  };
+
+  const addCombo = (combo: ShopCombo) => {
+    setCart((prev) => {
+      const existing = prev.find(
+        (item) => item.kind === "combo" && item.id === combo.id,
+      );
+      if (existing) {
+        return prev.map((item) =>
+          item.kind === "combo" && item.id === combo.id
+            ? { ...item, qty: item.qty + 1 }
+            : item,
+        );
+      }
+      return [
+        ...prev,
+        {
+          kind: "combo",
+          id: combo.id,
+          name: combo.name,
+          price: combo.price,
+          imageUrl: combo.imageUrl,
+          unit: "combo",
+          qty: 1,
+          comboItems: combo.items,
+        },
+      ];
+    });
+  };
+
+  const updateQty = (kind: CartLine["kind"], id: string, qty: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.kind === kind && item.id === id ? { ...item, qty } : item,
+        )
+        .filter((item) => item.qty > 0),
+    );
+  };
+
+  const count = cartCount(cart);
+  const total = cartTotal(cart);
+
+  return (
+    <div className="w-full">
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_18.5rem]">
+        <div className="min-w-0 space-y-4">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              Cửa hàng KhangStore
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Chọn sản phẩm hoặc combo, thêm vào giỏ rồi đặt hàng.
+            </p>
+          </div>
+
+          <label className="relative block">
+            <span className="sr-only">Tìm sản phẩm</span>
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm tên sản phẩm hoặc combo"
+              className="h-12 rounded-full pl-9"
+              autoComplete="off"
+            />
+          </label>
+
+          <CategoryChipRow
+            categories={categories}
+            category={category}
+            onSelect={setCategory}
+          />
+
+          {visibleCombos.length > 0 ? (
+            <section className="space-y-3">
+              <h2 className="text-base font-semibold">Combo</h2>
+              <div className="space-y-3">
+                {visibleCombos.map((combo) => (
+                  <article
+                    key={combo.id}
+                    className="glass rounded-[1.4rem] p-3"
+                  >
+                    <div className="flex items-start gap-3">
+                      <ProductImage
+                        src={combo.imageUrl}
+                        alt={combo.name}
+                        size={72}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-medium">{combo.name}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {combo.items
+                            .map(
+                              (item) =>
+                                `${item.name} × ${item.qty}${item.unit ? ` ${item.unit}` : ""}`,
+                            )
+                            .join(", ")}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-cta">
+                            {formatVnd(combo.price)}
+                          </span>
+                          {combo.componentTotal > combo.price ? (
+                            <span className="text-xs text-muted-foreground line-through">
+                              {formatVnd(combo.componentTotal)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="cta"
+                      className="mt-3 w-full"
+                      onClick={() => addCombo(combo)}
+                    >
+                      <ShoppingCart aria-hidden />
+                      Thêm combo
+                    </Button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {category !== "Combo" ? (
+            <section className="space-y-3">
+              <h2 className="text-base font-semibold">Sản phẩm</h2>
+              {visibleProducts.length === 0 ? (
+                <p className="glass rounded-[1.4rem] px-4 py-8 text-center text-sm text-muted-foreground">
+                  Không tìm thấy sản phẩm phù hợp.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                  {visibleProducts.map((product) => (
+                    <article
+                      key={product.id}
+                      className="glass flex flex-col rounded-[1.4rem] p-2.5"
+                    >
+                      <div className="relative h-28 overflow-hidden rounded-[1.1rem] bg-white/35">
+                        <ProductImage
+                          src={product.imageUrl}
+                          alt={product.name}
+                          fill
+                          className="rounded-[1.1rem] border-0"
+                        />
+                      </div>
+                      <h3 className="mt-2 line-clamp-2 min-h-10 text-sm font-medium">
+                        {product.name}
+                      </h3>
+                      <p className="mt-1 text-sm font-semibold text-cta">
+                        {formatVnd(product.price)}
+                        {product.unit ? (
+                          <span className="font-normal text-muted-foreground">
+                            {" "}
+                            / {product.unit}
+                          </span>
+                        ) : null}
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="mt-2 w-full"
+                        onClick={() => addProduct(product)}
+                      >
+                        Thêm
+                      </Button>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          ) : null}
+        </div>
+
+        <aside className="sticky top-3 hidden md:block">
+          <CartPanel
+            cart={cart}
+            total={total}
+            onQty={updateQty}
+            onRemove={(kind, id) =>
+              setCart((prev) =>
+                prev.filter((item) => !(item.kind === kind && item.id === id)),
+              )
+            }
+            onClear={() => setCart([])}
+          />
+        </aside>
+      </div>
+
+      {cartSlot
+        ? createPortal(
+            <div className="glass-strong mx-3 mb-2 rounded-[1.4rem] p-3">
+              <div className="mx-auto flex max-w-6xl items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground" role="status" aria-atomic="true">
+                    {count} món trong giỏ
+                  </p>
+                  <p className="font-semibold text-cta">{formatVnd(total)}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="cta"
+                  className="shrink-0"
+                  onClick={() => setCartOpen(true)}
+                >
+                  <ShoppingCart aria-hidden />
+                  Xem giỏ
+                </Button>
+              </div>
+            </div>,
+            cartSlot,
+          )
+        : null}
+
+      {cartOpen ? (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            aria-label="Đóng giỏ hàng"
+            onClick={() => setCartOpen(false)}
+          />
+          <div className="glass-strong absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-[1.8rem] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold">Giỏ hàng</h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setCartOpen(false)}
+              >
+                Đóng
+              </Button>
+            </div>
+            <CartPanel
+              cart={cart}
+              total={total}
+              onQty={updateQty}
+              onRemove={(kind, id) =>
+                setCart((prev) =>
+                  prev.filter((item) => !(item.kind === kind && item.id === id)),
+                )
+              }
+              onClear={() => setCart([])}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CartPanel({
+  cart,
+  total,
+  onQty,
+  onRemove,
+  onClear,
+}: {
+  cart: CartLine[];
+  total: number;
+  onQty: (kind: CartLine["kind"], id: string, qty: number) => void;
+  onRemove: (kind: CartLine["kind"], id: string) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="glass rounded-[1.4rem] p-3">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-base font-semibold">Giỏ hàng</h2>
+        {cart.length > 0 ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+            <Trash2 aria-hidden />
+            Xóa giỏ
+          </Button>
+        ) : null}
+      </div>
+      {cart.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          Chưa có sản phẩm trong giỏ.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {cart.map((item) => (
+            <div
+              key={lineKey(item.kind, item.id)}
+              className="border-b border-white/50 pb-3 last:border-0"
+            >
+              <div className="flex items-start gap-2">
+                <ProductImage src={item.imageUrl} alt={item.name} size={44} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{item.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatVnd(item.price)}
+                    {item.unit ? ` / ${item.unit}` : ""}
+                  </p>
+                  {item.comboItems?.length ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {item.comboItems
+                        .map((comboItem) => `${comboItem.name} × ${comboItem.qty}`)
+                        .join(", ")}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <QuantityStepper
+                  value={item.qty}
+                  onChange={(qty) => onQty(item.kind, item.id, qty)}
+                />
+                <span className="ml-auto text-sm font-semibold">
+                  {formatVnd(item.price * item.qty)}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive"
+                  onClick={() => onRemove(item.kind, item.id)}
+                >
+                  Xóa
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mt-3 flex items-center justify-between border-t border-white/50 pt-3 text-sm font-semibold">
+        <span>Tổng tiền</span>
+        <span className="text-cta">{formatVnd(total)}</span>
+      </div>
+      {cart.length > 0 ? (
+        <Button asChild variant="cta" className="mt-3 w-full">
+          <Link href="/dat-hang">Đặt hàng</Link>
+        </Button>
+      ) : null}
+    </div>
+  );
+}

@@ -8,7 +8,7 @@ export default async function LoginPage({
   const params = await searchParams;
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-xl border border-border bg-card p-5 sm:p-6">
+    <div className="glass mx-auto w-full max-w-md rounded-[1.6rem] p-5 sm:p-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Đăng nhập</h1>
         <p className="text-sm text-muted-foreground">
