@@ -11,7 +11,7 @@ export default async function CheckoutPage() {
           Đặt hàng
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Kiểm tra giỏ, nhập thông tin rồi chọn nhận tại shop hoặc ship tận nhà.
+          Nhận tại shop thì tạo đơn luôn. Ship tận nhà cần tên, số điện thoại và địa chỉ.
         </p>
       </div>
       <CheckoutForm

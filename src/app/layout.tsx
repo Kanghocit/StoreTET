@@ -23,9 +23,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KhangStore - Cửa hàng tạp hóa",
-  description:
-    "Xem sản phẩm, combo, đặt hàng nhận tại shop hoặc ship tận nhà.",
+  title: "KStore - Cửa hàng tạp hóa",
+  description: "Xem sản phẩm, combo, đặt hàng nhận tại shop hoặc ship tận nhà.",
 };
 
 export const viewport: Viewport = {
@@ -56,7 +55,7 @@ export default async function RootLayout({
                 </span>
                 <span className="flex flex-col">
                   <span className="font-heading text-sm font-semibold tracking-tight sm:text-base">
-                    KhangStore
+                    KStore
                   </span>
                   <span className="hidden text-[11px] text-muted-foreground sm:block">
                     Cửa hàng tạp hóa
@@ -85,7 +84,7 @@ export default async function RootLayout({
           </main>
           <div id="mobile-cart-slot" className="shrink-0 md:hidden" />
           <footer className="glass z-40 hidden shrink-0 border-x-0 border-b-0 py-3 text-center text-xs text-muted-foreground md:block">
-            © {new Date().getFullYear()} KhangStore
+            © {new Date().getFullYear()} KStore
           </footer>
           <MobileNav
             session={

@@ -34,4 +34,4 @@ export type CartLine = {
   comboItems?: ShopComboItem[];
 };
 
-export const CART_STORAGE_KEY = "khangstore-cart";
+export const CART_STORAGE_KEY = "KStore-cart";

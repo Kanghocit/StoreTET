@@ -1,4 +1,4 @@
-## KhangStore (Next.js 16)
+## KStore (Next.js 16)
 
 ### English
 

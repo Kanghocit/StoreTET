@@ -1,4 +1,5 @@
 import { OrderLookupForm } from "./lookup-form";
+import { RecentOrders } from "./recent-orders";
 
 export default function CustomerOrdersPage() {
   return (
@@ -7,10 +8,8 @@ export default function CustomerOrdersPage() {
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
           Đơn của tôi
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Nhập mã đơn và số điện thoại để xem trạng thái.
-        </p>
       </div>
+      <RecentOrders />
       <OrderLookupForm />
     </div>
   );

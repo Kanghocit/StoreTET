@@ -110,6 +110,7 @@ model Order {
   deliveryDistanceKm Float?
   note              String?
   total             Int
+  checkoutKey       String?         @unique
   createdAt         DateTime        @default(now())
   confirmedAt       DateTime?
   confirmedByUserId String?         @db.ObjectId

@@ -52,8 +52,9 @@ export default async function OrderDetailPage({
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{order.code}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {customerStatusLabel(order.status, order.fulfillmentType)} ·{" "}
-            {FULFILLMENT_LABEL[order.fulfillmentType]} · {order.customerName} ·{" "}
-            {order.customerPhone}
+            {FULFILLMENT_LABEL[order.fulfillmentType]} ·{" "}
+            {order.customerName || "Khách tại shop"}
+            {order.customerPhone ? ` · ${order.customerPhone}` : ""}
           </p>
           {order.customerAddress ? (
             <p className="mt-1 text-sm text-muted-foreground">

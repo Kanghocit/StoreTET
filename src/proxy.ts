@@ -51,7 +51,7 @@ function hitGlobalLimit(ip: string) {
 
 function blockedResponse() {
   return new NextResponse(
-    "IP này đã bị chặn vì gửi quá nhiều request lên KhangStore.",
+    "IP này đã bị chặn vì gửi quá nhiều request lên KStore.",
     {
       status: 403,
       headers: { "content-type": "text/plain; charset=utf-8" },
@@ -62,7 +62,8 @@ function blockedResponse() {
 export async function proxy(req: NextRequest) {
   const ip = getClientIpFromHeaders(req.headers);
   const pathname = req.nextUrl.pathname;
-  const adminBypass = isAdminBypassPath(pathname) || (await isAdminRequest(req));
+  const adminBypass =
+    isAdminBypassPath(pathname) || (await isAdminRequest(req));
 
   if (!adminBypass && (await isIpBlocked(ip))) {
     return blockedResponse();

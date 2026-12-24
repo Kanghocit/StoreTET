@@ -99,7 +99,8 @@ export default async function OrdersPage({
                       <div className="min-w-0">
                         <div className="font-medium">{order.code}</div>
                         <div className="mt-1 truncate text-sm text-muted-foreground">
-                          {order.customerName} · {order.customerPhone}
+                          {order.customerName || "Khách tại shop"}
+                          {order.customerPhone ? ` · ${order.customerPhone}` : ""}
                         </div>
                         <div className="mt-1 text-xs text-muted-foreground">
                           {customerStatusLabel(order.status, order.fulfillmentType)} ·{" "}
@@ -134,8 +135,8 @@ export default async function OrdersPage({
                     {orders.map((order) => (
                       <TableRow key={order.id}>
                         <TableCell className="font-medium">{order.code}</TableCell>
-                        <TableCell>{order.customerName}</TableCell>
-                        <TableCell>{order.customerPhone}</TableCell>
+                        <TableCell>{order.customerName || "Khách tại shop"}</TableCell>
+                        <TableCell>{order.customerPhone || "—"}</TableCell>
                         <TableCell>
                           {FULFILLMENT_LABEL[order.fulfillmentType]}
                         </TableCell>

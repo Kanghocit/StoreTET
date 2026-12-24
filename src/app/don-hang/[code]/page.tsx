@@ -17,15 +17,30 @@ export default async function CustomerOrderDetailPage({
   searchParams,
 }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ phone?: string }>;
+  searchParams: Promise<{ phone?: string; k?: string }>;
 }) {
   const { code } = await params;
-  const { phone } = await searchParams;
-  if (!phone) {
+  const { phone, k } = await searchParams;
+
+  const order = await prisma.order.findUnique({
+    where: { code: decodeURIComponent(code) },
+    include: { items: true },
+  });
+  if (!order) notFound();
+
+  const phoneOk = Boolean(order.customerPhone) && order.customerPhone === phone;
+  const pickupKeyOk =
+    order.fulfillmentType === "PICKUP" &&
+    !order.customerPhone &&
+    Boolean(k) &&
+    order.checkoutKey === k;
+  if (!phoneOk && !pickupKeyOk) {
     return (
       <div className="mx-auto w-full max-w-lg space-y-3">
         <p className="text-sm text-muted-foreground">
-          Vui lòng nhập số điện thoại để xem đơn.
+          {order.customerPhone
+            ? "Vui lòng nhập số điện thoại để xem đơn."
+            : "Không xem được đơn này. Hãy tra cứu lại bằng mã đơn."}
         </p>
         <Link href="/don-hang" className="text-sm text-primary hover:underline">
           Tra cứu đơn
@@ -33,12 +48,6 @@ export default async function CustomerOrderDetailPage({
       </div>
     );
   }
-
-  const order = await prisma.order.findUnique({
-    where: { code: decodeURIComponent(code) },
-    include: { items: true },
-  });
-  if (!order || order.customerPhone !== phone) notFound();
 
   const steps = trackingSteps(order.fulfillmentType);
   const currentIndex =

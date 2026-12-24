@@ -5,10 +5,7 @@ import { RefreshAfterSubmit } from "./refresh-after-submit";
 import { SearchableSelect } from "./searchable-select";
 import { ImageField } from "./image-field";
 import { ProductViewButton } from "./product-view-button";
-import {
-  ProductDetailDialog,
-  type ProductRow,
-} from "./product-detail-dialog";
+import { ProductDetailDialog, type ProductRow } from "./product-detail-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -24,7 +21,7 @@ import { ProductImage } from "@/components/product-image";
 import { formatVnd } from "@/lib/money";
 import { Plus, X } from "lucide-react";
 
-const DIALOG_STORAGE_KEY = "khangstore-admin-product-dialog";
+const DIALOG_STORAGE_KEY = "KStore-admin-product-dialog";
 
 function readDialogState(): { id: string | null; saved: boolean } {
   if (typeof window === "undefined") return { id: null, saved: false };
@@ -144,7 +141,12 @@ export function ProductsTable({
             className="min-w-0 w-full flex-1 sm:max-w-md"
           />
           {q.trim() ? (
-            <Button type="button" variant="outline" size="sm" onClick={() => setQ("")}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setQ("")}
+            >
               <X aria-hidden />
               Xóa lọc
             </Button>

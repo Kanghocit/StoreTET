@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ProductImage } from "@/components/product-image";
 import { formatVnd } from "@/lib/money";
 import { cartTotal, readCart, writeCart } from "@/lib/cart-storage";
+import { saveRecentOrder } from "@/lib/recent-orders";
 import {
   distanceKm,
   formatCoordinate,
@@ -45,24 +46,45 @@ export function CheckoutForm({
   const [location, setLocation] = useState<SharedLocation | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [checkoutKey, setCheckoutKey] = useState("");
+  const submitLock = useRef(false);
   const [state, action, pending] = useActionState<CreateOrderState, FormData>(
     createOrderAction,
     null,
   );
+  const submitting = pending || Boolean(state?.ok);
 
   useEffect(() => {
     setCart(readCart());
+    const stored = sessionStorage.getItem("KStore-checkout-key");
+    const nextKey = stored || crypto.randomUUID();
+    sessionStorage.setItem("KStore-checkout-key", nextKey);
+    setCheckoutKey(nextKey);
     setReady(true);
   }, []);
 
   useEffect(() => {
     if (state?.ok) {
       writeCart([]);
+      sessionStorage.removeItem("KStore-checkout-key");
+      saveRecentOrder({
+        code: state.code,
+        phone: state.phone,
+        checkoutKey: state.checkoutKey,
+        total: state.total,
+        fulfillmentType,
+      });
+      const params = new URLSearchParams();
+      if (state.phone) params.set("phone", state.phone);
+      else if (state.checkoutKey) params.set("k", state.checkoutKey);
+      const query = params.toString();
       router.push(
-        `/don-hang/${encodeURIComponent(state.code)}?phone=${encodeURIComponent(state.phone)}`,
+        `/don-hang/${encodeURIComponent(state.code)}${query ? `?${query}` : ""}`,
       );
+      return;
     }
-  }, [state, router]);
+    if (state && !state.ok) submitLock.current = false;
+  }, [state, router, fulfillmentType]);
 
   const subtotal = useMemo(() => cartTotal(cart), [cart]);
   const itemsJson = JSON.stringify(
@@ -78,7 +100,11 @@ export function CheckoutForm({
       : null;
   const shippingFee =
     deliveryDistance != null
-      ? shippingFeeForDistance(deliveryDistance, freeDeliveryKm, overDistanceFee)
+      ? shippingFeeForDistance(
+          deliveryDistance,
+          freeDeliveryKm,
+          overDistanceFee,
+        )
       : 0;
   const total = subtotal + shippingFee;
 
@@ -118,7 +144,9 @@ export function CheckoutForm({
   }
 
   if (!ready) {
-    return <p className="text-sm text-muted-foreground">Đang tải giỏ hàng...</p>;
+    return (
+      <p className="text-sm text-muted-foreground">Đang tải giỏ hàng...</p>
+    );
   }
 
   if (cart.length === 0 && !state?.ok) {
@@ -137,13 +165,20 @@ export function CheckoutForm({
       action={action}
       className="space-y-4"
       onSubmit={(event) => {
+        if (submitLock.current || submitting) {
+          event.preventDefault();
+          return;
+        }
         if (fulfillmentType === "DELIVERY" && locating) {
           event.preventDefault();
           setLocationError("Đang lấy vị trí, vui lòng đợi một chút.");
+          return;
         }
+        submitLock.current = true;
       }}
     >
       <input type="hidden" name="items" value={itemsJson} />
+      <input type="hidden" name="checkoutKey" value={checkoutKey} />
       <input type="hidden" name="fulfillmentType" value={fulfillmentType} />
       {location ? (
         <>
@@ -166,7 +201,10 @@ export function CheckoutForm({
       <section className="glass space-y-3 rounded-[1.4rem] p-4">
         <h2 className="text-base font-semibold">Giỏ hàng</h2>
         {cart.map((item) => (
-          <div key={`${item.kind}:${item.id}`} className="flex items-start gap-3">
+          <div
+            key={`${item.kind}:${item.id}`}
+            className="flex items-start gap-3"
+          >
             <ProductImage src={item.imageUrl} alt={item.name} size={44} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">{item.name}</p>
@@ -215,24 +253,6 @@ export function CheckoutForm({
 
       <section className="glass space-y-3 rounded-[1.4rem] p-4">
         <h2 className="text-base font-semibold">Thông tin nhận hàng</h2>
-        <div className="space-y-1">
-          <label htmlFor="customerName" className="text-sm font-medium">
-            Tên khách
-          </label>
-          <Input id="customerName" name="customerName" required autoComplete="name" />
-        </div>
-        <div className="space-y-1">
-          <label htmlFor="customerPhone" className="text-sm font-medium">
-            Số điện thoại
-          </label>
-          <Input
-            id="customerPhone"
-            name="customerPhone"
-            required
-            inputMode="tel"
-            autoComplete="tel"
-          />
-        </div>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Hình thức nhận hàng</legend>
           <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -258,11 +278,48 @@ export function CheckoutForm({
             Ship tận nhà
           </label>
         </fieldset>
+        {fulfillmentType === "PICKUP" ? (
+          <p className="text-sm text-muted-foreground">
+            Nhận tại shop không cần nhập tên và số điện thoại.
+          </p>
+        ) : null}
         {fulfillmentType === "DELIVERY" ? (
           <>
             <div className="space-y-1">
+              <label htmlFor="customerName" className="text-sm font-medium">
+                Tên khách{" "}
+                <span className="text-destructive" aria-hidden="true">
+                  *
+                </span>
+              </label>
+              <Input
+                id="customerName"
+                name="customerName"
+                required
+                autoComplete="name"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="customerPhone" className="text-sm font-medium">
+                Số điện thoại{" "}
+                <span className="text-destructive" aria-hidden="true">
+                  *
+                </span>
+              </label>
+              <Input
+                id="customerPhone"
+                name="customerPhone"
+                required
+                inputMode="tel"
+                autoComplete="tel"
+              />
+            </div>
+            <div className="space-y-1">
               <label htmlFor="customerAddress" className="text-sm font-medium">
-                Địa chỉ giao hàng
+                Địa chỉ giao hàng{" "}
+                <span className="text-destructive" aria-hidden="true">
+                  *
+                </span>
               </label>
               <Input
                 id="customerAddress"
@@ -272,7 +329,9 @@ export function CheckoutForm({
               />
             </div>
             <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-              <p className="text-sm font-medium">Vị trí Google Maps (không bắt buộc)</p>
+              <p className="text-sm font-medium">
+                Vị trí Google Maps (không bắt buộc)
+              </p>
               <p className="text-sm text-muted-foreground">
                 Có thể gửi vị trí hiện tại để shop mở Google Maps và tính phí
                 nếu xa hơn {freeDeliveryKm} km.
@@ -353,8 +412,13 @@ export function CheckoutForm({
         </p>
       ) : null}
 
-      <Button type="submit" variant="cta" className="w-full" disabled={pending}>
-        {pending ? "Đang gửi đơn..." : "Xác nhận đặt hàng"}
+      <Button
+        type="submit"
+        variant="cta"
+        className="w-full"
+        disabled={submitting || !checkoutKey}
+      >
+        {submitting ? "Đang gửi đơn..." : "Xác nhận đặt hàng"}
       </Button>
     </form>
   );
