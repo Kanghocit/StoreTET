@@ -1,6 +1,9 @@
 import { CheckoutForm } from "./checkout-form";
+import { getShopSettings } from "@/lib/shop-settings";
 
-export default function CheckoutPage() {
+export default async function CheckoutPage() {
+  const settings = await getShopSettings();
+
   return (
     <div className="mx-auto w-full max-w-lg space-y-4">
       <div>
@@ -11,7 +14,12 @@ export default function CheckoutPage() {
           Kiểm tra giỏ, nhập thông tin rồi chọn nhận tại shop hoặc ship tận nhà.
         </p>
       </div>
-      <CheckoutForm />
+      <CheckoutForm
+        shopLat={settings.shopLat}
+        shopLng={settings.shopLng}
+        freeDeliveryKm={settings.freeDeliveryKm}
+        overDistanceFee={settings.overDistanceFee}
+      />
     </div>
   );
 }

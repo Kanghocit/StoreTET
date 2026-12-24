@@ -7,9 +7,15 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { lineTotal } from "@/lib/money";
 import { getClientIpFromHeaders } from "@/lib/client-ip";
+import { recordAbuseFromHeaders } from "@/lib/abuse";
 import { hitRateLimit, RATE_LIMIT_MESSAGE } from "@/lib/rate-limit";
 import { nextStaffStatus } from "@/lib/order-status";
-import { isValidCoordinate } from "@/lib/maps";
+import {
+  distanceKm,
+  isValidCoordinate,
+  shippingFeeForDistance,
+} from "@/lib/maps";
+import { getShopSettings, hasShopLocation } from "@/lib/shop-settings";
 
 export type CreateOrderState =
   | { ok: true; code: string; total: number; phone: string }
@@ -60,15 +66,27 @@ export async function createOrderAction(
   _prev: CreateOrderState,
   formData: FormData,
 ): Promise<CreateOrderState> {
+  const headerList = await headers();
   const honeypot = String(formData.get("company") ?? "").trim();
   if (honeypot) {
+    await recordAbuseFromHeaders(headerList, {
+      path: "/dat-hang",
+      method: "POST",
+      reason: "Honeypot đặt hàng",
+    });
     return { ok: false, error: "Không thể gửi đơn hàng." };
   }
 
-  const headerList = await headers();
   const ip = getClientIpFromHeaders(headerList);
   const ipLimit = await hitRateLimit(`order:ip:${ip}`, 5, 10 * 60_000);
-  if (!ipLimit.ok) return { ok: false, error: RATE_LIMIT_MESSAGE };
+  if (!ipLimit.ok) {
+    await recordAbuseFromHeaders(headerList, {
+      path: "/dat-hang",
+      method: "POST",
+      reason: "Spam đặt hàng",
+    });
+    return { ok: false, error: RATE_LIMIT_MESSAGE };
+  }
 
   let itemsRaw: unknown = [];
   try {
@@ -105,16 +123,38 @@ export async function createOrderAction(
 
   const hasLat = parsed.data.customerLat != null;
   const hasLng = parsed.data.customerLng != null;
-  if (parsed.data.fulfillmentType === "DELIVERY") {
-    if (!hasLat || !hasLng) {
-      return {
-        ok: false,
-        error: "Vui lòng gửi vị trí hiện tại để shop giao hàng dễ hơn.",
-      };
-    }
-    if (!isValidCoordinate(parsed.data.customerLat!, parsed.data.customerLng!)) {
-      return { ok: false, error: "Vị trí giao hàng không hợp lệ." };
-    }
+  if (hasLat !== hasLng) {
+    return { ok: false, error: "Vị trí giao hàng không hợp lệ." };
+  }
+  if (
+    parsed.data.fulfillmentType === "DELIVERY" &&
+    hasLat &&
+    hasLng &&
+    !isValidCoordinate(parsed.data.customerLat!, parsed.data.customerLng!)
+  ) {
+    return { ok: false, error: "Vị trí giao hàng không hợp lệ." };
+  }
+
+  const shopSettings = await getShopSettings();
+  let shippingFee = 0;
+  let deliveryDistanceKm: number | null = null;
+  if (
+    parsed.data.fulfillmentType === "DELIVERY" &&
+    hasLat &&
+    hasLng &&
+    hasShopLocation(shopSettings)
+  ) {
+    deliveryDistanceKm = distanceKm(
+      shopSettings.shopLat!,
+      shopSettings.shopLng!,
+      parsed.data.customerLat!,
+      parsed.data.customerLng!,
+    );
+    shippingFee = shippingFeeForDistance(
+      deliveryDistanceKm,
+      shopSettings.freeDeliveryKm,
+      shopSettings.overDistanceFee,
+    );
   }
 
   const phoneLimit = await hitRateLimit(
@@ -122,7 +162,14 @@ export async function createOrderAction(
     3,
     10 * 60_000,
   );
-  if (!phoneLimit.ok) return { ok: false, error: RATE_LIMIT_MESSAGE };
+  if (!phoneLimit.ok) {
+    await recordAbuseFromHeaders(headerList, {
+      path: "/dat-hang",
+      method: "POST",
+      reason: "Spam đặt hàng theo số điện thoại",
+    });
+    return { ok: false, error: RATE_LIMIT_MESSAGE };
+  }
 
   const productQty = new Map<string, number>();
   const comboQty = new Map<string, number>();
@@ -190,7 +237,6 @@ export async function createOrderAction(
     }),
   ];
 
-  const shippingFee = 0;
   const total =
     orderItems.reduce((sum, item) => sum + item.lineTotal, 0) + shippingFee;
   const code = await nextOrderCode();
@@ -206,19 +252,20 @@ export async function createOrderAction(
           ? parsed.data.customerAddress
           : null,
       customerLat:
-        parsed.data.fulfillmentType === "DELIVERY"
+        parsed.data.fulfillmentType === "DELIVERY" && hasLat
           ? parsed.data.customerLat
           : null,
       customerLng:
-        parsed.data.fulfillmentType === "DELIVERY"
+        parsed.data.fulfillmentType === "DELIVERY" && hasLng
           ? parsed.data.customerLng
           : null,
       locationAccuracy:
-        parsed.data.fulfillmentType === "DELIVERY"
+        parsed.data.fulfillmentType === "DELIVERY" && hasLat
           ? parsed.data.locationAccuracy ?? null
           : null,
       fulfillmentType: parsed.data.fulfillmentType,
       shippingFee,
+      deliveryDistanceKm,
       note: parsed.data.note || null,
       total,
       items: { create: orderItems },
@@ -242,7 +289,14 @@ export async function lookupOrderAction(
   const headerList = await headers();
   const ip = getClientIpFromHeaders(headerList);
   const limit = await hitRateLimit(`lookup:ip:${ip}`, 20, 10 * 60_000);
-  if (!limit.ok) return { ok: false, error: RATE_LIMIT_MESSAGE };
+  if (!limit.ok) {
+    await recordAbuseFromHeaders(headerList, {
+      path: "/don-hang",
+      method: "POST",
+      reason: "Spam tra cứu đơn",
+    });
+    return { ok: false, error: RATE_LIMIT_MESSAGE };
+  }
 
   const code = String(formData.get("code") ?? "")
     .trim()

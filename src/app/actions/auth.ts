@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { clearSession, createSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getClientIpFromHeaders } from "@/lib/client-ip";
+import { recordAbuseFromHeaders } from "@/lib/abuse";
 import {
   hitRateLimit,
   isRateLimited,
@@ -33,6 +34,11 @@ export async function loginAction(_prev: LoginState, formData: FormData) {
   const ip = getClientIpFromHeaders(headerList);
   const key = `login:ip:${ip}`;
   if (await isRateLimited(key, 8)) {
+    await recordAbuseFromHeaders(headerList, {
+      path: "/login",
+      method: "POST",
+      reason: "Spam đăng nhập",
+    });
     return { error: RATE_LIMIT_MESSAGE };
   }
 
@@ -46,7 +52,8 @@ export async function loginAction(_prev: LoginState, formData: FormData) {
     return { error: "Vui lòng nhập email và mật khẩu hợp lệ." };
   }
 
-  const { email, password, next } = parsed.data;
+  const { password, next } = parsed.data;
+  const email = parsed.data.email.trim().toLowerCase();
   const remember = formData.get("remember") === "on";
   const user = await prisma.user.findUnique({ where: { email } });
   const passwordOk = user

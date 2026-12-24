@@ -16,7 +16,7 @@ import {
   FULFILLMENT_LABEL,
   ORDER_STATUS_LABEL,
 } from "@/lib/order-status";
-import type { OrderStatus } from "@prisma/client";
+import type { OrderStatus } from "@/generated/prisma";
 
 const STATUSES: OrderStatus[] = [
   "PREPARING",

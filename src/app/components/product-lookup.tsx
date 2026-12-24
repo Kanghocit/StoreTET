@@ -206,7 +206,7 @@ export function ProductLookup() {
                 <button
                   key={s.id}
                   type="button"
-                  className="flex min-h-12 w-full cursor-pointer items-center gap-3 px-3 py-3 text-left transition-colors duration-200 hover:bg-muted"
+                  className="flex min-h-12 w-full cursor-pointer items-center gap-3 px-3 py-3 text-left transition-all duration-150 hover:bg-muted active:scale-[0.98] active:brightness-95"
                   onClick={() => handleSelect(s)}
                 >
                   <ProductImage src={s.imageUrl} alt={s.name} size={40} />

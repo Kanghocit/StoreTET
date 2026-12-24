@@ -10,7 +10,13 @@ import { Input } from "@/components/ui/input";
 import { ProductImage } from "@/components/product-image";
 import { formatVnd } from "@/lib/money";
 import { cartTotal, readCart, writeCart } from "@/lib/cart-storage";
-import { formatCoordinate, googleMapsSearchUrl } from "@/lib/maps";
+import {
+  distanceKm,
+  formatCoordinate,
+  formatKm,
+  googleMapsSearchUrl,
+  shippingFeeForDistance,
+} from "@/lib/maps";
 import type { CartLine } from "@/lib/shop-types";
 
 type SharedLocation = {
@@ -19,7 +25,17 @@ type SharedLocation = {
   accuracy: number | null;
 };
 
-export function CheckoutForm() {
+export function CheckoutForm({
+  shopLat,
+  shopLng,
+  freeDeliveryKm,
+  overDistanceFee,
+}: {
+  shopLat: number | null;
+  shopLng: number | null;
+  freeDeliveryKm: number;
+  overDistanceFee: number;
+}) {
   const router = useRouter();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [ready, setReady] = useState(false);
@@ -48,10 +64,23 @@ export function CheckoutForm() {
     }
   }, [state, router]);
 
-  const total = useMemo(() => cartTotal(cart), [cart]);
+  const subtotal = useMemo(() => cartTotal(cart), [cart]);
   const itemsJson = JSON.stringify(
     cart.map((item) => ({ kind: item.kind, id: item.id, qty: item.qty })),
   );
+  const shopReady = shopLat != null && shopLng != null;
+  const deliveryDistance =
+    fulfillmentType === "DELIVERY" &&
+    location &&
+    shopLat != null &&
+    shopLng != null
+      ? distanceKm(shopLat, shopLng, location.lat, location.lng)
+      : null;
+  const shippingFee =
+    deliveryDistance != null
+      ? shippingFeeForDistance(deliveryDistance, freeDeliveryKm, overDistanceFee)
+      : 0;
+  const total = subtotal + shippingFee;
 
   function requestLocation() {
     if (!navigator.geolocation) {
@@ -108,11 +137,9 @@ export function CheckoutForm() {
       action={action}
       className="space-y-4"
       onSubmit={(event) => {
-        if (fulfillmentType === "DELIVERY" && !location) {
+        if (fulfillmentType === "DELIVERY" && locating) {
           event.preventDefault();
-          setLocationError(
-            "Vui lòng gửi vị trí hiện tại để shop giao hàng dễ hơn.",
-          );
+          setLocationError("Đang lấy vị trí, vui lòng đợi một chút.");
         }
       }}
     >
@@ -152,6 +179,34 @@ export function CheckoutForm() {
             </p>
           </div>
         ))}
+        {fulfillmentType === "DELIVERY" ? (
+          <div className="space-y-2 border-t border-white/50 pt-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span>Tạm tính</span>
+              <span>{formatVnd(subtotal)}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>
+                Phí ship
+                {deliveryDistance != null
+                  ? ` · ${formatKm(deliveryDistance)}`
+                  : ""}
+              </span>
+              <span>
+                {deliveryDistance == null
+                  ? "Chưa tính"
+                  : shippingFee > 0
+                    ? formatVnd(shippingFee)
+                    : "Miễn phí"}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {location
+                ? `Miễn phí trong ${freeDeliveryKm} km. Xa hơn sẽ tính ${formatVnd(overDistanceFee)}.`
+                : "Gửi vị trí Google Maps nếu muốn shop tính khoảng cách và phí ship. Không gửi vẫn đặt được."}
+            </p>
+          </div>
+        ) : null}
         <div className="flex items-center justify-between border-t border-white/50 pt-3 font-semibold">
           <span>Tổng tiền</span>
           <span className="text-cta">{formatVnd(total)}</span>
@@ -217,10 +272,17 @@ export function CheckoutForm() {
               />
             </div>
             <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-              <p className="text-sm font-medium">Vị trí chính xác</p>
+              <p className="text-sm font-medium">Vị trí Google Maps (không bắt buộc)</p>
               <p className="text-sm text-muted-foreground">
-                Gửi vị trí hiện tại để shop mở Google Maps và giao hàng dễ hơn.
+                Có thể gửi vị trí hiện tại để shop mở Google Maps và tính phí
+                nếu xa hơn {freeDeliveryKm} km.
               </p>
+              {!shopReady ? (
+                <p className="text-sm text-muted-foreground">
+                  Shop chưa lưu vị trí nên chưa tính được phí theo km. Vẫn đặt
+                  hàng được.
+                </p>
+              ) : null}
               <Button
                 type="button"
                 variant={location ? "outline" : "default"}
@@ -252,6 +314,16 @@ export function CheckoutForm() {
                   >
                     Xem trên Google Maps
                   </a>
+                  <button
+                    type="button"
+                    className="block text-sm text-muted-foreground transition-all duration-150 hover:underline active:scale-95 active:brightness-95"
+                    onClick={() => {
+                      setLocation(null);
+                      setLocationError(null);
+                    }}
+                  >
+                    Bỏ vị trí
+                  </button>
                 </div>
               ) : null}
               {locationError ? (

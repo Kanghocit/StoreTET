@@ -70,7 +70,7 @@ function DialogContent({
         {showCloseButton ? (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="ring-offset-background focus-visible:ring-ring absolute top-3 right-3 rounded-md p-2 opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-[3px] focus-visible:outline-none disabled:pointer-events-none"
+            className="ring-offset-background focus-visible:ring-ring absolute top-3 right-3 rounded-md p-2 opacity-70 transition-all duration-150 hover:opacity-100 active:scale-95 active:brightness-95 focus-visible:ring-[3px] focus-visible:outline-none disabled:pointer-events-none"
             aria-label="Đóng"
           >
             <XIcon className="size-4" />

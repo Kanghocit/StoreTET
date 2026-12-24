@@ -93,7 +93,7 @@ export function SearchableSelect({
                     setSearch("");
                   }}
                   className={cn(
-                    "w-full px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground",
+                    "w-full px-3 py-2 text-left text-sm transition-all duration-150 hover:bg-accent hover:text-accent-foreground active:scale-[0.98] active:brightness-95",
                     !selectedId && "bg-accent text-accent-foreground",
                   )}
                 >
@@ -112,7 +112,7 @@ export function SearchableSelect({
                     setSearch("");
                   }}
                   className={cn(
-                    "w-full px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground",
+                    "w-full px-3 py-2 text-left text-sm transition-all duration-150 hover:bg-accent hover:text-accent-foreground active:scale-[0.98] active:brightness-95",
                     selectedId === o.id && "bg-accent text-accent-foreground",
                   )}
                 >

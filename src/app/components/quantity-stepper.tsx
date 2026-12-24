@@ -18,13 +18,13 @@ export function QuantityStepper({
   const clamped = Math.max(min, Math.floor(Number(value) || min));
   return (
     <div
-      className={`flex h-11 items-stretch overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:h-9 ${className ?? ""}`}
+      className={`flex h-11 items-stretch overflow-visible rounded-2xl border border-slate-200 bg-white shadow-sm md:h-9 ${className ?? ""}`}
     >
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className="h-full w-10 shrink-0 cursor-pointer rounded-none p-0"
+        className="h-full w-10 shrink-0 cursor-pointer rounded-none rounded-l-2xl p-0"
         onClick={() => onChange(Math.max(min, clamped - 1))}
         disabled={clamped <= min}
         aria-label="Giảm số lượng"
@@ -46,7 +46,7 @@ export function QuantityStepper({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-full w-10 shrink-0 cursor-pointer rounded-none p-0"
+        className="h-full w-10 shrink-0 cursor-pointer rounded-none rounded-r-2xl p-0"
         onClick={() => onChange(clamped + 1)}
         aria-label="Tăng số lượng"
       >

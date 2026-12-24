@@ -85,7 +85,7 @@ export function MobileNav({ session }: { session: SessionInfo }) {
           <form action={logoutAction} className="h-full">
             <button
               type="submit"
-              className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium text-muted-foreground"
+              className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium text-muted-foreground transition-all duration-150 active:scale-95 active:brightness-95"
             >
               <LogOut className="size-4" aria-hidden />
               Đăng xuất

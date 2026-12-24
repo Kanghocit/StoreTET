@@ -132,6 +132,25 @@ export default async function CustomerOrderDetailPage({
         {order.note ? (
           <p className="text-sm text-muted-foreground">Ghi chú: {order.note}</p>
         ) : null}
+        {order.fulfillmentType === "DELIVERY" ? (
+          <div className="space-y-1 text-sm">
+            {order.deliveryDistanceKm != null ? (
+              <p className="text-muted-foreground">
+                Khoảng cách: {order.deliveryDistanceKm.toFixed(1)} km
+              </p>
+            ) : null}
+            <div className="flex items-center justify-between">
+              <span>Phí ship</span>
+              <span>
+                {order.deliveryDistanceKm == null
+                  ? "Shop xác nhận sau"
+                  : order.shippingFee > 0
+                    ? formatVnd(order.shippingFee)
+                    : "Miễn phí"}
+              </span>
+            </div>
+          </div>
+        ) : null}
         <div className="flex items-center justify-between border-t border-white/50 pt-3 font-semibold">
           <span>Tổng tiền</span>
           <span className="text-cta">{formatVnd(order.total)}</span>

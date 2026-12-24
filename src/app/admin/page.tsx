@@ -5,12 +5,17 @@ import {
   deleteProductAction,
   updateProductAction,
 } from "@/app/actions/products";
+import Link from "next/link";
+import { Shield, Users } from "lucide-react";
 import { AdminTabs } from "./admin-tabs";
+import { ShopDeliverySettings } from "./shop-delivery-settings";
+import { getShopSettings } from "@/lib/shop-settings";
+import { Button } from "@/components/ui/button";
 
 export default async function AdminPage() {
   await requireAdmin();
 
-  const [categories, units, products, combos] = await Promise.all([
+  const [categories, units, products, combos, shopSettings] = await Promise.all([
     prisma.category.findMany({ orderBy: { name: "asc" } }),
     prisma.unit.findMany({ orderBy: { name: "asc" } }),
     prisma.product.findMany({
@@ -36,6 +41,7 @@ export default async function AdminPage() {
         },
       },
     }),
+    getShopSettings(),
   ]);
 
   const productsForTable = products.map((p) => ({
@@ -65,12 +71,36 @@ export default async function AdminPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Quản trị mặt hàng</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Xem danh sách sản phẩm. Bấm biểu tượng mắt để xem chi tiết và sửa. Loại và đơn vị giữ ở các tab còn lại.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Quản trị mặt hàng</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Xem danh sách sản phẩm. Bấm biểu tượng mắt để xem chi tiết và sửa. Loại và đơn vị giữ ở các tab còn lại.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/admin/tai-khoan">
+              <Users aria-hidden />
+              Tài khoản
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/admin/bao-mat">
+              <Shield aria-hidden />
+              IP spam
+            </Link>
+          </Button>
+        </div>
       </div>
+
+      <ShopDeliverySettings
+        shopLat={shopSettings.shopLat}
+        shopLng={shopSettings.shopLng}
+        locationAccuracy={shopSettings.locationAccuracy}
+        freeDeliveryKm={shopSettings.freeDeliveryKm}
+        overDistanceFee={shopSettings.overDistanceFee}
+      />
 
       <AdminTabs
         categories={categories}

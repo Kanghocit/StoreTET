@@ -1,4 +1,4 @@
-import type { FulfillmentType, OrderStatus } from "@prisma/client";
+import type { FulfillmentType, OrderStatus } from "@/generated/prisma";
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   PREPARING: "Đang chuẩn bị đơn",

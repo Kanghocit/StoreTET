@@ -1,4 +1,4 @@
-import { PrismaClient, type Product } from "@prisma/client";
+import { PrismaClient, type Product } from "../src/generated/prisma";
 
 const prisma = new PrismaClient();
 

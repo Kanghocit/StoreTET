@@ -3,6 +3,7 @@
 
 generator client {
   provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -106,6 +107,7 @@ model Order {
   locationAccuracy  Float?
   fulfillmentType   FulfillmentType @default(PICKUP)
   shippingFee       Int             @default(0)
+  deliveryDistanceKm Float?
   note              String?
   total             Int
   createdAt         DateTime        @default(now())
@@ -137,4 +139,38 @@ model RateLimit {
   key     String   @unique
   count   Int
   resetAt DateTime
+}
+
+model AbuseEvent {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ip        String
+  path      String
+  method    String
+  userAgent String?
+  reason    String
+  country   String?
+  city      String?
+  createdAt DateTime @default(now())
+
+  @@index([ip])
+  @@index([createdAt])
+}
+
+model BlockedIp {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ip        String   @unique
+  reason    String?
+  createdAt DateTime @default(now())
+  createdBy String?
+}
+
+model ShopSettings {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  key              String   @unique @default("default")
+  shopLat          Float?
+  shopLng          Float?
+  locationAccuracy Float?
+  freeDeliveryKm   Float    @default(3)
+  overDistanceFee  Int      @default(15000)
+  updatedAt        DateTime @updatedAt
 }

@@ -136,7 +136,7 @@ function SessionNav({
       <form action={logoutAction}>
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/50 px-3 py-1.5 text-xs text-foreground backdrop-blur-md transition-colors duration-200 hover:bg-white/70"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/50 px-3 py-1.5 text-xs text-foreground backdrop-blur-md transition-all duration-150 hover:bg-white/70 active:scale-95 active:brightness-95"
         >
           <LogOut className="size-3.5" aria-hidden />
           Đăng xuất

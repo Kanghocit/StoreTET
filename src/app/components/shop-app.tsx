@@ -26,6 +26,7 @@ function CategoryChipRow({
   onSelect: (name: string) => void;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const [pressed, setPressed] = useState<string | null>(null);
   const dragRef = useRef({
     active: false,
     pointerId: -1,
@@ -60,7 +61,6 @@ function CategoryChipRow({
           startScroll: scroller.scrollLeft,
           moved: false,
         };
-        scroller.setPointerCapture(event.pointerId);
       }}
       onPointerMove={(event) => {
         const drag = dragRef.current;
@@ -69,8 +69,16 @@ function CategoryChipRow({
           return;
         }
         const delta = event.clientX - drag.startX;
-        if (Math.abs(delta) > 6) drag.moved = true;
-        scroller.scrollLeft = drag.startScroll - delta;
+        if (Math.abs(delta) > 6) {
+          drag.moved = true;
+          setPressed(null);
+          if (!scroller.hasPointerCapture(event.pointerId)) {
+            scroller.setPointerCapture(event.pointerId);
+          }
+        }
+        if (drag.moved) {
+          scroller.scrollLeft = drag.startScroll - delta;
+        }
       }}
       onPointerUp={(event) => {
         const scroller = scrollerRef.current;
@@ -78,6 +86,7 @@ function CategoryChipRow({
           scroller.releasePointerCapture(event.pointerId);
         }
         dragRef.current.active = false;
+        setPressed(null);
       }}
       onPointerCancel={(event) => {
         const scroller = scrollerRef.current;
@@ -85,6 +94,7 @@ function CategoryChipRow({
           scroller.releasePointerCapture(event.pointerId);
         }
         dragRef.current.active = false;
+        setPressed(null);
       }}
       onWheel={(event) => {
         const scroller = scrollerRef.current;
@@ -100,6 +110,9 @@ function CategoryChipRow({
             key={name}
             type="button"
             aria-pressed={selected}
+            onPointerDown={() => setPressed(name)}
+            onPointerUp={() => setPressed(null)}
+            onPointerLeave={() => setPressed(null)}
             onClick={() => {
               if (dragRef.current.moved) {
                 dragRef.current.moved = false;
@@ -107,9 +120,11 @@ function CategoryChipRow({
               }
               onSelect(name);
             }}
-            className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-sm whitespace-nowrap transition-colors duration-200 ${
+            className={`inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-full border px-3.5 text-sm whitespace-nowrap transition-all duration-150 active:scale-95 active:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none ${
+              pressed === name ? "scale-95 brightness-90" : ""
+            } ${
               selected
-                ? "brand-fill border-transparent text-primary-foreground"
+                ? "brand-fill border-transparent text-primary-foreground shadow-md"
                 : "border-white/60 bg-white/45 text-foreground backdrop-blur-md hover:bg-white/70"
             }`}
           >
@@ -124,16 +139,32 @@ function CategoryChipRow({
 export function ShopApp({
   products,
   combos,
+  initialCategory = "Tất cả",
+  initialQuery = "",
+  initialProducts,
+  initialCombos,
 }: {
   products: ShopProduct[];
   combos: ShopCombo[];
+  initialCategory?: string;
+  initialQuery?: string;
+  initialProducts?: ShopProduct[];
+  initialCombos?: ShopCombo[];
 }) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("Tất cả");
+  const [query, setQuery] = useState(initialQuery);
+  const [category, setCategory] = useState(initialCategory);
+  const [visibleProducts, setVisibleProducts] = useState(
+    initialProducts ?? products,
+  );
+  const [visibleCombos, setVisibleCombos] = useState(initialCombos ?? combos);
+  const [filtering, setFiltering] = useState(false);
+  const [filterError, setFilterError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [cartSlot, setCartSlot] = useState<HTMLElement | null>(null);
+  const lastFilterKey = useRef<string | null>(null);
+  const lastCategory = useRef(initialCategory);
 
   useEffect(() => {
     setCart(readCart());
@@ -154,32 +185,71 @@ export function ShopApp({
     return ["Tất cả", ...(combos.length ? ["Combo"] : []), ...[...names].sort()];
   }, [products, combos.length]);
 
-  const needle = query.trim().toLowerCase();
+  useEffect(() => {
+    const filterKey = `${category}::${query.trim()}`;
+    if (lastFilterKey.current === null) {
+      lastFilterKey.current = filterKey;
+      return;
+    }
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    const categoryChanged = lastCategory.current !== category;
+    lastCategory.current = category;
 
-  const visibleCombos = useMemo(() => {
-    if (category !== "Tất cả" && category !== "Combo") return [];
-    return combos.filter((combo) => {
-      if (!needle) return true;
-      return (
-        combo.name.toLowerCase().includes(needle) ||
-        combo.items.some((item) => item.name.toLowerCase().includes(needle))
-      );
-    });
-  }, [combos, category, needle]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const params = new URLSearchParams();
+      params.set("category", category);
+      if (query.trim()) params.set("q", query.trim());
 
-  const visibleProducts = useMemo(() => {
-    if (category === "Combo") return [];
-    return products.filter((product) => {
-      const matchCategory =
-        category === "Tất cả" || product.categoryName === category;
-      if (!matchCategory) return false;
-      if (!needle) return true;
-      return (
-        product.name.toLowerCase().includes(needle) ||
-        (product.categoryName?.toLowerCase().includes(needle) ?? false)
-      );
-    });
-  }, [products, category, needle]);
+      setFiltering(true);
+      setFilterError(null);
+      try {
+        const response = await fetch(`/api/products?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        const data = (await response.json()) as {
+          products?: ShopProduct[];
+          combos?: ShopCombo[];
+          error?: string;
+        };
+        if (!response.ok) {
+          throw new Error(data.error || "Không lọc được sản phẩm.");
+        }
+        if (controller.signal.aborted) return;
+        setVisibleProducts(data.products ?? []);
+        setVisibleCombos(data.combos ?? []);
+        const next = params.toString();
+        const href = next ? `/?${next}` : "/";
+        if (`${window.location.pathname}${window.location.search}` !== href) {
+          if (categoryChanged) window.history.pushState(null, "", href);
+          else window.history.replaceState(null, "", href);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setFilterError(
+          error instanceof Error ? error.message : "Không lọc được sản phẩm.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setFiltering(false);
+      }
+    }, query.trim() ? 250 : 0);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [category, query]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      setCategory(params.get("category")?.trim() || "Tất cả");
+      setQuery(params.get("q") ?? "");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const addProduct = (product: ShopProduct) => {
     setCart((prev) => {
@@ -283,10 +353,20 @@ export function ShopApp({
             onSelect={setCategory}
           />
 
+          <p className="min-h-5 text-sm text-muted-foreground" role="status" aria-live="polite">
+            {filtering
+              ? `Đang lọc ${category}...`
+              : filterError
+                ? filterError
+                : category === "Tất cả"
+                  ? "Đang xem tất cả mặt hàng."
+                  : `Đang xem ${category}.`}
+          </p>
+
           {visibleCombos.length > 0 ? (
             <section className="space-y-3">
               <h2 className="text-base font-semibold">Combo</h2>
-              <div className="space-y-3">
+              <div className={`space-y-3 ${filtering ? "opacity-60" : ""}`}>
                 {visibleCombos.map((combo) => (
                   <article
                     key={combo.id}
@@ -335,6 +415,12 @@ export function ShopApp({
             </section>
           ) : null}
 
+          {category === "Combo" && visibleCombos.length === 0 ? (
+            <p className="glass rounded-[1.4rem] px-4 py-8 text-center text-sm text-muted-foreground">
+              Không tìm thấy combo phù hợp.
+            </p>
+          ) : null}
+
           {category !== "Combo" ? (
             <section className="space-y-3">
               <h2 className="text-base font-semibold">Sản phẩm</h2>
@@ -343,7 +429,7 @@ export function ShopApp({
                   Không tìm thấy sản phẩm phù hợp.
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                <div className={`grid grid-cols-2 gap-3 lg:grid-cols-3 ${filtering ? "opacity-60" : ""}`}>
                   {visibleProducts.map((product) => (
                     <article
                       key={product.id}
@@ -385,10 +471,11 @@ export function ShopApp({
           ) : null}
         </div>
 
-        <aside className="sticky top-3 hidden md:block">
+        <aside className="sticky top-3 hidden max-h-[calc(100dvh-10rem)] md:block">
           <CartPanel
             cart={cart}
             total={total}
+            fillHeight
             onQty={updateQty}
             onRemove={(kind, id) =>
               setCart((prev) =>
@@ -430,6 +517,7 @@ export function ShopApp({
           <button
             type="button"
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            data-press="none"
             aria-label="Đóng giỏ hàng"
             onClick={() => setCartOpen(false)}
           />
@@ -466,19 +554,25 @@ export function ShopApp({
 function CartPanel({
   cart,
   total,
+  fillHeight = false,
   onQty,
   onRemove,
   onClear,
 }: {
   cart: CartLine[];
   total: number;
+  fillHeight?: boolean;
   onQty: (kind: CartLine["kind"], id: string, qty: number) => void;
   onRemove: (kind: CartLine["kind"], id: string) => void;
   onClear: () => void;
 }) {
   return (
-    <div className="glass rounded-[1.4rem] p-3">
-      <div className="mb-3 flex items-center justify-between">
+    <div
+      className={`glass rounded-[1.4rem] p-3 ${
+        fillHeight ? "flex max-h-[inherit] flex-col" : ""
+      }`}
+    >
+      <div className="mb-3 flex shrink-0 items-center justify-between">
         <h2 className="text-base font-semibold">Giỏ hàng</h2>
         {cart.length > 0 ? (
           <Button type="button" variant="ghost" size="sm" onClick={onClear}>
@@ -492,7 +586,13 @@ function CartPanel({
           Chưa có sản phẩm trong giỏ.
         </p>
       ) : (
-        <div className="space-y-3">
+        <div
+          className={`space-y-3 ${
+            fillHeight
+              ? "min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              : ""
+          }`}
+        >
           {cart.map((item) => (
             <div
               key={lineKey(item.kind, item.id)}
@@ -537,12 +637,12 @@ function CartPanel({
           ))}
         </div>
       )}
-      <div className="mt-3 flex items-center justify-between border-t border-white/50 pt-3 text-sm font-semibold">
+      <div className="mt-3 flex shrink-0 items-center justify-between border-t border-white/50 pt-3 text-sm font-semibold">
         <span>Tổng tiền</span>
         <span className="text-cta">{formatVnd(total)}</span>
       </div>
       {cart.length > 0 ? (
-        <Button asChild variant="cta" className="mt-3 w-full">
+        <Button asChild variant="cta" className="mt-3 w-full shrink-0">
           <Link href="/dat-hang">Đặt hàng</Link>
         </Button>
       ) : null}
