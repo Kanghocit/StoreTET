@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatVnd } from "@/lib/money";
+import { formatVnDateTime } from "@/lib/datetime";
 import { ProductImage } from "@/components/product-image";
 import {
   customerStatusLabel,
@@ -69,6 +70,9 @@ export default async function CustomerOrderDetailPage({
         <p className="mt-1 text-sm text-muted-foreground">
           {customerStatusLabel(order.status, order.fulfillmentType)} ·{" "}
           {FULFILLMENT_LABEL[order.fulfillmentType]}
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Đặt lúc {formatVnDateTime(order.createdAt)}
         </p>
       </div>
 

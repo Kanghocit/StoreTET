@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { formatVnd } from "@/lib/money";
+import { formatVnDateTime } from "@/lib/datetime";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Table,
@@ -107,6 +108,9 @@ export default async function OrdersPage({
                           {FULFILLMENT_LABEL[order.fulfillmentType]} ·{" "}
                           {order.items.length} mặt hàng
                         </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {formatVnDateTime(order.createdAt)}
+                        </div>
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="font-semibold text-cta">
@@ -123,6 +127,7 @@ export default async function OrdersPage({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Mã đơn</TableHead>
+                      <TableHead>Thời gian</TableHead>
                       <TableHead>Khách</TableHead>
                       <TableHead>SĐT</TableHead>
                       <TableHead>Hình thức</TableHead>
@@ -135,6 +140,9 @@ export default async function OrdersPage({
                     {orders.map((order) => (
                       <TableRow key={order.id}>
                         <TableCell className="font-medium">{order.code}</TableCell>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">
+                          {formatVnDateTime(order.createdAt)}
+                        </TableCell>
                         <TableCell>{order.customerName || "Khách tại shop"}</TableCell>
                         <TableCell>{order.customerPhone || "—"}</TableCell>
                         <TableCell>

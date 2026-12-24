@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { AccountForm } from "../account-form";
+import { formatVnDateTime } from "@/lib/datetime";
 
 export default async function AdminAccountsPage() {
   await requireAdmin();
@@ -46,7 +47,7 @@ export default async function AdminAccountsPage() {
               <div>
                 <p className="font-medium">{user.email}</p>
                 <p className="text-sm text-muted-foreground">
-                  Tạo lúc {user.createdAt.toLocaleString("vi-VN")}
+                  Tạo lúc {formatVnDateTime(user.createdAt)}
                 </p>
               </div>
               <span className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground">

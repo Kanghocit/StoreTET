@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth";
 import { listRecentAbuse } from "@/lib/abuse";
 import { listBlockedIps } from "@/lib/ip-block";
 import { SecurityPanel } from "../security-panel";
+import { formatVnDateTime } from "@/lib/datetime";
 
 export default async function AdminSecurityPage() {
   await requireAdmin();
@@ -37,7 +38,7 @@ export default async function AdminSecurityPage() {
       count: 1,
       lastReason: event.reason,
       lastPath: event.path,
-      lastAt: event.createdAt.toLocaleString("vi-VN"),
+      lastAt: formatVnDateTime(event.createdAt),
       country: event.country,
       city: event.city,
       blocked: blockedSet.has(event.ip),
@@ -62,7 +63,7 @@ export default async function AdminSecurityPage() {
         blocked={blocked.map((row) => ({
           ip: row.ip,
           reason: row.reason,
-          createdAt: row.createdAt.toLocaleString("vi-VN"),
+          createdAt: formatVnDateTime(row.createdAt),
         }))}
       />
     </div>

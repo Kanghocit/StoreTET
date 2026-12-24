@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth";
 import { logoutAction } from "@/app/actions/auth";
 import { MobileNav } from "@/app/components/mobile-nav";
 import { LogOut } from "lucide-react";
+import { vnYear } from "@/lib/datetime";
 
 const nunitoSans = Nunito_Sans({
   variable: "--font-nunito-sans",
@@ -84,7 +85,7 @@ export default async function RootLayout({
           </main>
           <div id="mobile-cart-slot" className="shrink-0 md:hidden" />
           <footer className="glass z-40 hidden shrink-0 border-x-0 border-b-0 py-3 text-center text-xs text-muted-foreground md:block">
-            © {new Date().getFullYear()} KStore
+            © {vnYear()} KStore
           </footer>
           <MobileNav
             session={

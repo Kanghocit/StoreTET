@@ -17,6 +17,7 @@ import {
   shippingFeeForDistance,
 } from "@/lib/maps";
 import { getShopSettings, hasShopLocation } from "@/lib/shop-settings";
+import { vnCalendarParts } from "@/lib/datetime";
 
 export type CreateOrderState =
   | {
@@ -66,11 +67,8 @@ function optionalNumber(value: FormDataEntryValue | null) {
 }
 
 async function nextOrderCode() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  const prefix = `DH-${y}${m}${d}-`;
+  const { ymd } = vnCalendarParts();
+  const prefix = `DH-${ymd}-`;
   const count = await prisma.order.count({
     where: { code: { startsWith: prefix } },
   });

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { formatVnd } from "@/lib/money";
+import { formatVnDateTime } from "@/lib/datetime";
 import { advanceOrderAction, cancelOrderAction } from "@/app/actions/orders";
 import { ProductImage } from "@/components/product-image";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,9 @@ export default async function OrderDetailPage({
             {FULFILLMENT_LABEL[order.fulfillmentType]} ·{" "}
             {order.customerName || "Khách tại shop"}
             {order.customerPhone ? ` · ${order.customerPhone}` : ""}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Đặt lúc {formatVnDateTime(order.createdAt)}
           </p>
           {order.customerAddress ? (
             <p className="mt-1 text-sm text-muted-foreground">
