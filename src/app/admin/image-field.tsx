@@ -24,7 +24,7 @@ export function ImageField({
         form={form}
         name={name}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/jpeg,image/png,image/webp,image/gif"
         className="min-w-0 cursor-pointer text-xs"
         onChange={(e) => {
           const file = e.target.files?.[0];
