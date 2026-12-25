@@ -4,6 +4,7 @@ import "./globals.css";
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { MobileNav } from "@/app/components/mobile-nav";
+import { LogoutButton } from "@/app/components/logout-button";
 import { LogOut } from "lucide-react";
 import { vnYear } from "@/lib/datetime";
 
@@ -132,14 +133,10 @@ function SessionNav({
       <span className="hidden text-muted-foreground sm:inline">
         {session.email}
       </span>
-      <Link
-        href="/logout"
-        prefetch={false}
-        className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/50 px-3 py-1.5 text-xs text-foreground backdrop-blur-md transition-all duration-150 hover:bg-white/70 active:scale-95 active:brightness-95"
-      >
+      <LogoutButton className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/50 px-3 py-1.5 text-xs text-foreground backdrop-blur-md transition-all duration-150 hover:bg-white/70 active:scale-95 active:brightness-95 disabled:opacity-60">
         <LogOut className="size-3.5" aria-hidden />
         Đăng xuất
-      </Link>
+      </LogoutButton>
     </div>
   );
 }

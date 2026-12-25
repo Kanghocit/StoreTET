@@ -15,7 +15,7 @@ import { cartCount, cartTotal, readCart, writeCart } from "@/lib/cart-storage";
 import { catalogCategories, filterShopCatalog } from "@/lib/catalog-filter";
 import type { CartLine, ShopCombo, ShopProduct } from "@/lib/shop-types";
 
-const CATALOG_REFRESH_MS = 45_000;
+const CATALOG_REFRESH_MS = 60_000;
 
 function shopHref(category: string, query: string) {
   const params = new URLSearchParams();
@@ -174,6 +174,7 @@ export function ShopApp({
   const lastCategory = useRef(initialCategory);
   const lastHref = useRef<string | null>(null);
   const refreshInFlight = useRef(false);
+  const lastRefreshAt = useRef(0);
 
   if (
     catalogSource.products !== products ||
@@ -245,10 +246,16 @@ export function ShopApp({
 
   useEffect(() => {
     const refreshCatalog = async () => {
-      if (refreshInFlight.current || document.visibilityState === "hidden") {
+      const now = Date.now();
+      if (
+        refreshInFlight.current ||
+        document.visibilityState === "hidden" ||
+        now - lastRefreshAt.current < CATALOG_REFRESH_MS
+      ) {
         return;
       }
       refreshInFlight.current = true;
+      lastRefreshAt.current = now;
       try {
         const response = await fetch("/api/products", { cache: "no-store" });
         if (!response.ok) return;
@@ -273,12 +280,10 @@ export function ShopApp({
       void refreshCatalog();
     }, CATALOG_REFRESH_MS);
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
 
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
     };
   }, []);
 
@@ -400,10 +405,10 @@ export function ShopApp({
                 <h2 className="text-base font-semibold">Combo</h2>
                 <div className="space-y-3">
                   {visibleCombos.map((combo) => (
-                    <article
-                      key={combo.id}
-                      className="glass rounded-[1.4rem] p-3"
-                    >
+                      <article
+                        key={combo.id}
+                        className="glass rounded-[1.4rem] p-3 [content-visibility:auto] [contain-intrinsic-size:auto_180px]"
+                      >
                       <div className="flex items-start gap-3">
                         <ProductImage
                           src={combo.imageUrl}
@@ -470,7 +475,7 @@ export function ShopApp({
                     {visibleProducts.map((product) => (
                       <article
                         key={product.id}
-                        className="glass flex flex-col rounded-[1.4rem] p-2.5"
+                        className="glass flex flex-col rounded-[1.4rem] p-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_280px]"
                       >
                         <div className="relative h-38 overflow-hidden rounded-[1.1rem] bg-white/35">
                           <ProductImage

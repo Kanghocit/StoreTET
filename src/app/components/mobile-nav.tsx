@@ -1,8 +1,11 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
+import { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut, Package, Shield, Store, UserRound } from "lucide-react";
+import { LogoutButton } from "@/app/components/logout-button";
 
 type SessionInfo = {
   email: string;
@@ -71,26 +74,38 @@ export function MobileNav({ session }: { session: SessionInfo }) {
             <Link
               key={item.href}
               href={item.href}
+              prefetch
               className={`flex flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium ${
                 active ? "text-cta" : "text-muted-foreground"
               }`}
             >
-              <Icon className="size-4" aria-hidden />
-              {item.label}
+              <NavItemContent>
+                <Icon className="size-4" aria-hidden />
+                {item.label}
+              </NavItemContent>
             </Link>
           );
         })}
         {session ? (
-          <Link
-            href="/logout"
-            prefetch={false}
-            className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium text-muted-foreground transition-all duration-150 active:scale-95 active:brightness-95"
-          >
+          <LogoutButton className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium text-muted-foreground transition-all duration-150 active:scale-95 active:brightness-95 disabled:opacity-60">
             <LogOut className="size-4" aria-hidden />
             Đăng xuất
-          </Link>
+          </LogoutButton>
         ) : null}
       </div>
     </nav>
+  );
+}
+
+function NavItemContent({ children }: { children: ReactNode }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      className={`flex flex-col items-center justify-center gap-0.5 ${
+        pending ? "opacity-60" : ""
+      }`}
+    >
+      {children}
+    </span>
   );
 }
