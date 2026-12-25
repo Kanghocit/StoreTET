@@ -1,9 +1,6 @@
 import { ShopApp } from "@/app/components/shop-app";
-import {
-  filterShopCatalog,
-  getActiveCombos,
-  getProductCatalog,
-} from "@/lib/product-catalog";
+import { filterShopCatalog } from "@/lib/catalog-filter";
+import { getActiveCombos, getProductCatalog } from "@/lib/product-catalog";
 
 export default async function Home({
   searchParams,
@@ -28,8 +25,6 @@ export default async function Home({
       combos={combos}
       initialCategory={filtered.category}
       initialQuery={params.q?.trim() ?? ""}
-      initialProducts={filtered.products}
-      initialCombos={filtered.combos}
     />
   );
 }

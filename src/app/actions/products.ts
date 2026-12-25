@@ -103,6 +103,7 @@ export async function createCategoryAction(formData: FormData) {
   await prisma.category.create({ data: { name: parsed.data.name } });
   invalidateProductCatalog();
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 const updateCategorySchema = categorySchema.extend({
@@ -123,6 +124,7 @@ export async function updateCategoryAction(formData: FormData) {
   });
   invalidateProductCatalog();
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 export async function deleteCategoryAction(formData: FormData) {
@@ -132,6 +134,7 @@ export async function deleteCategoryAction(formData: FormData) {
   await prisma.category.delete({ where: { id } });
   invalidateProductCatalog();
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 export async function createUnitAction(formData: FormData) {
@@ -142,6 +145,7 @@ export async function createUnitAction(formData: FormData) {
   await prisma.unit.create({ data: { name: parsed.data.name } });
   invalidateProductCatalog();
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 const updateUnitSchema = unitSchema.extend({
@@ -162,6 +166,7 @@ export async function updateUnitAction(formData: FormData) {
   });
   invalidateProductCatalog();
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 export async function deleteUnitAction(formData: FormData) {
@@ -171,6 +176,7 @@ export async function deleteUnitAction(formData: FormData) {
   await prisma.unit.delete({ where: { id } });
   invalidateProductCatalog();
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 export async function createProductAction(formData: FormData) {
@@ -317,4 +323,5 @@ export async function importProductsAction(formData: FormData) {
 
   invalidateProductCatalog();
   revalidatePath("/admin");
+  revalidatePath("/");
 }

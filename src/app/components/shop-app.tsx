@@ -12,7 +12,18 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QuantityStepper } from "@/app/components/quantity-stepper";
 import { formatVnd } from "@/lib/money";
 import { cartCount, cartTotal, readCart, writeCart } from "@/lib/cart-storage";
+import { catalogCategories, filterShopCatalog } from "@/lib/catalog-filter";
 import type { CartLine, ShopCombo, ShopProduct } from "@/lib/shop-types";
+
+const CATALOG_REFRESH_MS = 45_000;
+
+function shopHref(category: string, query: string) {
+  const params = new URLSearchParams();
+  if (category && category !== "Tất cả") params.set("category", category);
+  if (query.trim()) params.set("q", query.trim());
+  const next = params.toString();
+  return next ? `/?${next}` : "/";
+}
 
 function lineKey(kind: CartLine["kind"], id: string) {
   return `${kind}:${id}`;
@@ -143,30 +154,37 @@ export function ShopApp({
   combos,
   initialCategory = "Tất cả",
   initialQuery = "",
-  initialProducts,
-  initialCombos,
 }: {
   products: ShopProduct[];
   combos: ShopCombo[];
   initialCategory?: string;
   initialQuery?: string;
-  initialProducts?: ShopProduct[];
-  initialCombos?: ShopCombo[];
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState(initialCategory);
-  const [visibleProducts, setVisibleProducts] = useState(
-    initialProducts ?? products,
-  );
-  const [visibleCombos, setVisibleCombos] = useState(initialCombos ?? combos);
-  const [filtering, setFiltering] = useState(false);
-  const [filterError, setFilterError] = useState<string | null>(null);
+  const [liveCatalog, setLiveCatalog] = useState<{
+    products: ShopProduct[];
+    combos: ShopCombo[];
+  } | null>(null);
+  const [catalogSource, setCatalogSource] = useState({ products, combos });
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [cartSlot, setCartSlot] = useState<HTMLElement | null>(null);
-  const lastFilterKey = useRef<string | null>(null);
   const lastCategory = useRef(initialCategory);
+  const lastHref = useRef<string | null>(null);
+  const refreshInFlight = useRef(false);
+
+  if (
+    catalogSource.products !== products ||
+    catalogSource.combos !== combos
+  ) {
+    setCatalogSource({ products, combos });
+    setLiveCatalog(null);
+  }
+
+  const catalogProducts = liveCatalog?.products ?? products;
+  const catalogCombos = liveCatalog?.combos ?? combos;
 
   useEffect(() => {
     setCart(readCart());
@@ -179,75 +197,40 @@ export function ShopApp({
     writeCart(cart);
   }, [cart, ready]);
 
-  const categories = useMemo(() => {
-    const names = new Set<string>();
-    for (const product of products) {
-      if (product.categoryName) names.add(product.categoryName);
-    }
-    return [
-      "Tất cả",
-      ...(combos.length ? ["Combo"] : []),
-      ...[...names].sort(),
-    ];
-  }, [products, combos.length]);
+  const categories = useMemo(
+    () => catalogCategories(catalogProducts, catalogCombos),
+    [catalogProducts, catalogCombos],
+  );
+
+  const filtered = useMemo(
+    () =>
+      filterShopCatalog({
+        products: catalogProducts,
+        combos: catalogCombos,
+        category,
+        query,
+      }),
+    [catalogProducts, catalogCombos, category, query],
+  );
+  const visibleProducts = filtered.products;
+  const visibleCombos = filtered.combos;
 
   useEffect(() => {
-    const filterKey = `${category}::${query.trim()}`;
-    if (lastFilterKey.current === null) {
-      lastFilterKey.current = filterKey;
+    const href = shopHref(category, query);
+    if (lastHref.current === null) {
+      lastHref.current = href;
+      lastCategory.current = category;
       return;
     }
-    if (lastFilterKey.current === filterKey) return;
-    lastFilterKey.current = filterKey;
+    if (lastHref.current === href) return;
+
     const categoryChanged = lastCategory.current !== category;
     lastCategory.current = category;
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(
-      async () => {
-        const params = new URLSearchParams();
-        params.set("category", category);
-        if (query.trim()) params.set("q", query.trim());
-
-        setFiltering(true);
-        setFilterError(null);
-        try {
-          const response = await fetch(`/api/products?${params.toString()}`, {
-            signal: controller.signal,
-          });
-          const data = (await response.json()) as {
-            products?: ShopProduct[];
-            combos?: ShopCombo[];
-            error?: string;
-          };
-          if (!response.ok) {
-            throw new Error(data.error || "Không lọc được sản phẩm.");
-          }
-          if (controller.signal.aborted) return;
-          setVisibleProducts(data.products ?? []);
-          setVisibleCombos(data.combos ?? []);
-          const next = params.toString();
-          const href = next ? `/?${next}` : "/";
-          if (`${window.location.pathname}${window.location.search}` !== href) {
-            if (categoryChanged) window.history.pushState(null, "", href);
-            else window.history.replaceState(null, "", href);
-          }
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          setFilterError(
-            error instanceof Error ? error.message : "Không lọc được sản phẩm.",
-          );
-        } finally {
-          if (!controller.signal.aborted) setFiltering(false);
-        }
-      },
-      query.trim() ? 250 : 0,
-    );
-
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
+    lastHref.current = href;
+    if (`${window.location.pathname}${window.location.search}` !== href) {
+      if (categoryChanged) window.history.pushState(null, "", href);
+      else window.history.replaceState(null, "", href);
+    }
   }, [category, query]);
 
   useEffect(() => {
@@ -258,6 +241,45 @@ export function ShopApp({
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    const refreshCatalog = async () => {
+      if (refreshInFlight.current || document.visibilityState === "hidden") {
+        return;
+      }
+      refreshInFlight.current = true;
+      try {
+        const response = await fetch("/api/products", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          products?: ShopProduct[];
+          combos?: ShopCombo[];
+        };
+        if (!Array.isArray(data.products) || !Array.isArray(data.combos)) return;
+        setLiveCatalog({ products: data.products, combos: data.combos });
+      } catch {
+        // Keep the current catalog if a background refresh fails.
+      } finally {
+        refreshInFlight.current = false;
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshCatalog();
+    };
+
+    const intervalId = window.setInterval(() => {
+      void refreshCatalog();
+    }, CATALOG_REFRESH_MS);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
   }, []);
 
   const addProduct = (product: ShopProduct) => {
@@ -368,19 +390,15 @@ export function ShopApp({
               role="status"
               aria-live="polite"
             >
-              {filtering
-                ? `Đang lọc ${category}...`
-                : filterError
-                  ? filterError
-                  : category === "Tất cả"
-                    ? "Đang xem tất cả mặt hàng."
-                    : `Đang xem ${category}.`}
+              {category === "Tất cả"
+                ? "Đang xem tất cả mặt hàng."
+                : `Đang xem ${category}.`}
             </p>
 
             {visibleCombos.length > 0 ? (
               <section className="space-y-3">
                 <h2 className="text-base font-semibold">Combo</h2>
-                <div className={`space-y-3 ${filtering ? "opacity-60" : ""}`}>
+                <div className="space-y-3">
                   {visibleCombos.map((combo) => (
                     <article
                       key={combo.id}
@@ -448,9 +466,7 @@ export function ShopApp({
                     Không tìm thấy sản phẩm phù hợp.
                   </p>
                 ) : (
-                  <div
-                    className={`grid grid-cols-2 gap-3 lg:grid-cols-3 ${filtering ? "opacity-60" : ""}`}
-                  >
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                     {visibleProducts.map((product) => (
                       <article
                         key={product.id}
